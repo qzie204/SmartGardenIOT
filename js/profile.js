@@ -1,6 +1,10 @@
 /* Hồ sơ: lưu qua backend, xử lý ảnh và dựng các thành phần của trang. */
 (function () {
   const select = SG.select;
+  const projectLinks = {
+    github: 'https://github.com/qzie204/SmartGardenIOT',
+    figma: 'https://www.figma.com/design/xgHBhENazbuOp2qEnhhsKh/SmartGarden?node-id=0-1&t=VoRbXyS2PHbkL9PO-1'
+  };
   const fields = [
     ['name', 'Họ và tên', 'text'],
     ['studentId', 'Mã sinh viên', 'text'],
@@ -197,25 +201,83 @@
     ].join('');
   }
 
+  function renderResourceLink(resource) {
+    let safeUrl = SG.getSafeUrl(resource.url);
+    let tag = 'div';
+    let attributes = '';
+    let actionIcon = 'ph-minus';
+    let note = '<p>Chưa thêm liên kết</p>';
+
+    // Tên file tải về do dự án khai báo, không lấy từ dữ liệu hồ sơ.
+    if (resource.fileName) {
+      safeUrl = '/assets/documents/' + encodeURIComponent(resource.fileName);
+      tag = 'a';
+      actionIcon = 'ph-download-simple';
+      attributes = `href="${safeUrl}" download="${resource.fileName}" aria-label="Tải ${resource.title}"`;
+      note = '';
+    } else if (safeUrl) {
+      tag = 'a';
+      actionIcon = 'ph-arrow-up-right';
+      attributes = `href="${SG.escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Mở ${resource.title} trong tab mới"`;
+      note = '';
+    }
+
+    return [
+      `<${tag} class="resource-link" ${attributes}>`,
+      `<div class="resource-link-top">${SG.renderIcon(resource.icon)}${SG.renderIcon(actionIcon)}</div>`,
+      `<b>${resource.title}</b>`,
+      `<p>${resource.description}</p>`,
+      note,
+      `</${tag}>`
+    ].join('');
+  }
+
   function renderResourceLinks() {
     const profile = SG.PROFILE;
     const resources = [
-      ['ph-github-logo', 'GitHub', 'Mã nguồn dự án', profile.github],
-      ['ph-figma-logo', 'Figma', 'Thiết kế giao diện', profile.figma],
-      ['ph-package', 'Postman', 'Tài liệu và bộ thử API', profile.postman],
-      ['ph-file-pdf', 'Báo cáo PDF', 'Tài liệu dự án', profile.report]
+      { icon: 'ph-github-logo', title: 'GitHub', description: 'Mã nguồn dự án', url: projectLinks.github },
+      { icon: 'ph-figma-logo', title: 'Figma', description: 'Thiết kế giao diện', url: projectLinks.figma },
+      {
+        icon: 'ph-file-doc',
+        title: 'Báo cáo dự án',
+        description: 'Báo cáo theo mẫu · Word',
+        fileName: 'BaoCao_IOT_VuonThongMinh_TheoMau.docx'
+      },
+      {
+        icon: 'ph-file-text',
+        title: 'Tài liệu API',
+        description: 'Request, response và mã lỗi · Word · 20 trang',
+        fileName: 'TaiLieu_API_Postman_SmartGarden.docx'
+      },
+      {
+        icon: 'ph-package',
+        title: 'API Postman',
+        description: '21 request, environment và hướng dẫn · ZIP',
+        fileName: 'SmartGarden_Postman.zip'
+      },
+      {
+        icon: 'ph-file-text',
+        title: 'Postman Collection',
+        description: 'Import 21 request vào Postman · JSON',
+        fileName: 'SmartGarden.postman_collection.json'
+      },
+      {
+        icon: 'ph-file-text',
+        title: 'Postman Environment',
+        description: 'Cấu hình kết nối localhost · JSON',
+        fileName: 'SmartGarden.local.postman_environment.json'
+      }
     ];
-    select('#links').innerHTML = resources.map(([icon, title, description, url]) => {
-      const safe = SG.getSafeUrl(url);
-      const tag = safe ? 'a' : 'div';
-      const attributes = safe ? `href="${SG.escapeHtml(safe)}" target="_blank" rel="noopener noreferrer" aria-label="Mở ${title} trong tab mới"` : '';
-      return [
-        `<${tag} class="resource-link" ${attributes}>`,
-        `<div class="resource-link-top">${SG.renderIcon(icon)}${SG.renderIcon(safe ? 'ph-arrow-up-right' : 'ph-minus')}</div>`,
-        `<b>${title}</b>`,
-        `<p>${description}</p>${safe ? '' : '<p>Chưa thêm liên kết</p>'}</${tag}>`
-      ].join('');
-    }).join('');
+
+    // Giữ các liên kết riêng mà người dùng đã lưu trong hồ sơ.
+    if (profile.postman) {
+      resources.push({ icon: 'ph-link', title: 'Postman trực tuyến', description: 'Liên kết trong hồ sơ', url: profile.postman });
+    }
+    if (profile.report) {
+      resources.push({ icon: 'ph-file-pdf', title: 'Báo cáo trực tuyến', description: 'Liên kết trong hồ sơ', url: profile.report });
+    }
+
+    select('#links').innerHTML = resources.map(renderResourceLink).join('');
   }
 
   async function removeAvatar() {

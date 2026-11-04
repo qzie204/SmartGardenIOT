@@ -1,31 +1,9 @@
 {
   "info": {
-    "name": "Smart Garden API",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Đăng ký rồi Login để lưu token. Control gửi lệnh thật khi dùng broker/ESP thật. Internal endpoints chỉ dành cho kiểm thử được chủ động thực hiện."
+    "name": "Smart Garden — API và kiểm thử",
+    "description": "Tài liệu khớp backend Express hiện tại. Base URL http://localhost:8080/api/v1. Import environment đi kèm, điền username/password, chạy nhóm 01 rồi 02. Các nhóm 03–05 chỉ gửi khi bật biến allow tương ứng. Examples là minh họa hợp đồng API, không phải bằng chứng chạy trên thiết bị thật. MQTT/WebSocket được mô tả trong tài liệu API đi kèm.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:8080/api/v1"
-    },
-    {
-      "key": "username",
-      "value": "student"
-    },
-    {
-      "key": "password",
-      "value": ""
-    },
-    {
-      "key": "token",
-      "value": ""
-    },
-    {
-      "key": "internalKey",
-      "value": ""
-    }
-  ],
   "auth": {
     "type": "bearer",
     "bearer": [
@@ -36,326 +14,2227 @@
       }
     ]
   },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    }
+  ],
   "item": [
     {
-      "name": "Health",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/health",
-        "auth": {
-          "type": "noauth"
-        }
-      }
-    },
-    {
-      "name": "Register",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/auth/register",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\",\n  \"name\": \"Sinh viên\",\n  \"email\": \"student@example.com\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "auth": {
-          "type": "noauth"
-        }
-      }
-    },
-    {
-      "name": "Login",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/auth/login",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "auth": {
-          "type": "noauth"
-        }
-      },
-      "event": [
+      "name": "01 Kiểm tra và đăng nhập",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "if (pm.response.code === 200) {",
-              "  pm.collectionVariables.set(\"token\", pm.response.json().data.token);",
-              "}"
-            ]
-          }
+          "name": "Kiểm tra dịch vụ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Không cần token. database=connected cho biết truy vấn MySQL thành công. mqtt là kết nối backend–broker; không chứng minh ESP8266 đang online.\n\n",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                },
+                "description": "Không cần token. database=connected cho biết truy vấn MySQL thành công. mqtt là kết nối backend–broker; không chứng minh ESP8266 đang online.\n\n",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"database\": \"connected\",\n    \"storage\": \"mysql\",\n    \"mqtt\": false\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "username được chuyển về chữ thường. Đăng nhập thành công trả JWT sống 24 giờ. Script Tests lưu data.token vào biến môi trường token. Dùng tài khoản đã đăng ký trên Web.\n\n400: thiếu trường. 401: sai tài khoản hoặc mật khẩu. 429: vượt 30 yêu cầu xác thực trong 15 phút/IP.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });",
+                  "if (pm.response.code === 200 && body.data.token) { pm.environment.set('token', body.data.token); }"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "username được chuyển về chữ thường. Đăng nhập thành công trả JWT sống 24 giờ. Script Tests lưu data.token vào biến môi trường token. Dùng tài khoản đã đăng ký trên Web.\n\n400: thiếu trường. 401: sai tài khoản hoặc mật khẩu. 429: vượt 30 yêu cầu xác thực trong 15 phút/IP.",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"token\": \"<JWT nhận khi đăng nhập>\",\n    \"user\": {\n      \"id\": 1,\n      \"username\": \"tai_khoan_cua_ban\",\n      \"profile\": {\n        \"name\": \"Hà Khánh Quân\"\n      }\n    },\n    \"username\": \"tai_khoan_cua_ban\"\n  }\n}"
+            }
+          ]
         }
       ]
     },
     {
-      "name": "Latest sensors",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/sensors/latest?limit=15"
-      }
-    },
-    {
-      "name": "Sensor page",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/sensors?type=all&page=1&limit=10&sort=desc"
-      }
-    },
-    {
-      "name": "Filter sensor values",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/sensors?by=temperature&q=27&page=1&limit=10"
-      }
-    },
-    {
-      "name": "Devices",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/devices"
-      }
-    },
-    {
-      "name": "Pump on - sends real command",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/devices/control",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"led1\": \"on\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Pump off - sends real command",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/devices/control",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"led1\": \"off\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Light on - sends real command",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/devices/control",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"led2\": \"on\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Light off - sends real command",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/devices/control",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"led2\": \"off\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Action history",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/actions?device=all&page=1&limit=10&sort=desc"
-      }
-    },
-    {
-      "name": "My profile",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/users/me"
-      }
-    },
-    {
-      "name": "Update profile",
-      "request": {
-        "method": "PUT",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/profile",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Sinh viên\",\n  \"studentId\": \"\",\n  \"className\": \"\",\n  \"email\": \"student@example.com\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Change password - revokes sessions",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "url": "{{baseUrl}}/profile/password",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"old_password\": \"{{password}}\",\n  \"new_password\": \"CHANGE_THIS_PASSWORD\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "Logout",
-      "request": {
-        "method": "POST",
-        "header": [],
-        "url": "{{baseUrl}}/auth/logout"
-      }
-    },
-    {
-      "name": "Internal sensor ingestion",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
+      "name": "02 Đọc dữ liệu",
+      "item": [
+        {
+          "name": "Thông tin người dùng",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Lấy thông tin tài khoản ứng với Bearer token. Không trả password_hash hoặc token_version.\n\n401: token thiếu, hết hạn hoặc bị thu hồi."
           },
-          {
-            "key": "X-Internal-Key",
-            "value": "{{internalKey}}"
-          }
-        ],
-        "url": "{{baseUrl}}/sensors",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"temperature\": 27.5,\n  \"humidity\": 65,\n  \"light\": 1\n}",
-          "options": {
-            "raw": {
-              "language": "json"
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
             }
-          }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/users/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                },
+                "description": "Lấy thông tin tài khoản ứng với Bearer token. Không trả password_hash hoặc token_version.\n\n401: token thiếu, hết hạn hoặc bị thu hồi."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": 1,\n    \"username\": \"tai_khoan_cua_ban\",\n    \"profile\": {\n      \"name\": \"Hà Khánh Quân\",\n      \"studentId\": \"B23DCCN670\"\n    }\n  }\n}"
+            }
+          ]
         },
-        "auth": {
-          "type": "noauth"
+        {
+          "name": "Dữ liệu mới nhất",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sensors/latest?limit=15",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sensors",
+                "latest"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "15",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "limit mặc định 15, nhận số nguyên 1–100. Backend lấy tối đa limit × 3 bản ghi, sắp xếp thời gian giảm dần rồi id giảm dần. Với limit=15 có tối đa 45 bản ghi; frontend gom theo ts để vẽ 15 mốc.\n\n400: limit không hợp lệ. 401: lỗi xác thực."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/sensors/latest?limit=15",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "sensors",
+                    "latest"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "15",
+                      "disabled": false
+                    }
+                  ]
+                },
+                "description": "limit mặc định 15, nhận số nguyên 1–100. Backend lấy tối đa limit × 3 bản ghi, sắp xếp thời gian giảm dần rồi id giảm dần. Với limit=15 có tối đa 45 bản ghi; frontend gom theo ts để vẽ 15 mốc.\n\n400: limit không hợp lệ. 401: lỗi xác thực."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 111,\n      \"type\": \"light\",\n      \"value\": 1,\n      \"ts\": 1793210548925,\n      \"measured_at\": \"2026-10-28T18:02:28.925Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Lịch sử cảm biến",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sensors?type=all&page=1&limit=10&sort=desc&by=time",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sensors"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "all",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "disabled": false
+                },
+                {
+                  "key": "sort",
+                  "value": "desc",
+                  "disabled": false
+                },
+                {
+                  "key": "by",
+                  "value": "time",
+                  "disabled": false
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "type: all/temperature/humidity/light. page: 1–1000000, limit: 1–100 (mặc định 10), sort: asc/desc (mặc định desc). by: time/temperature/humidity/light; q tối đa 100 ký tự. from/to nhận ISO 8601 có múi giờ hoặc yyyy-MM-dd HH:mm:ss hiểu theo giờ Việt Nam. Bỏ trống các tham số tùy chọn khi không lọc. Trang vượt cuối được đưa về trang cuối.\n\n400: bộ lọc sai hoặc from > to. 401: lỗi xác thực."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/sensors?type=all&page=1&limit=10&sort=desc&by=time",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "sensors"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "all",
+                      "disabled": false
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": false
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10",
+                      "disabled": false
+                    },
+                    {
+                      "key": "sort",
+                      "value": "desc",
+                      "disabled": false
+                    },
+                    {
+                      "key": "by",
+                      "value": "time",
+                      "disabled": false
+                    },
+                    {
+                      "key": "q",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "type: all/temperature/humidity/light. page: 1–1000000, limit: 1–100 (mặc định 10), sort: asc/desc (mặc định desc). by: time/temperature/humidity/light; q tối đa 100 ký tự. from/to nhận ISO 8601 có múi giờ hoặc yyyy-MM-dd HH:mm:ss hiểu theo giờ Việt Nam. Bỏ trống các tham số tùy chọn khi không lọc. Trang vượt cuối được đưa về trang cuối.\n\n400: bộ lọc sai hoặc from > to. 401: lỗi xác thực."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 110,\n        \"type\": \"temperature\",\n        \"value\": 31.8,\n        \"ts\": 1793210548925,\n        \"measured_at\": \"2026-10-28T18:02:28.925Z\"\n      }\n    ],\n    \"pagination\": {\n      \"total\": 1,\n      \"page\": 1,\n      \"limit\": 10,\n      \"total_pages\": 1\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Trạng thái thiết bị",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices"
+              ]
+            },
+            "description": "device_key pump tương ứng led1; light tương ứng led2. current_status có thể null khi chưa xác nhận. online chỉ true khi broker kết nối, có dữ liệu cảm biến hợp lệ gần đây và bộ lưu trữ sẵn sàng. pending báo lệnh đang chờ.\n\n401: lỗi xác thực."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices"
+                  ]
+                },
+                "description": "device_key pump tương ứng led1; light tương ứng led2. current_status có thể null khi chưa xác nhận. online chỉ true khi broker kết nối, có dữ liệu cảm biến hợp lệ gần đây và bộ lưu trữ sẵn sàng. pending báo lệnh đang chờ.\n\n401: lỗi xác thực."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"devices\": [\n      {\n        \"id\": 1,\n        \"name\": \"Máy bơm nước\",\n        \"device_key\": \"pump\",\n        \"mqtt_topic\": \"led1\",\n        \"current_status\": null,\n        \"confirmed_at\": null,\n        \"pending\": false\n      }\n    ],\n    \"status\": {\n      \"online\": false,\n      \"brokerConnected\": false,\n      \"lastSensorAt\": 0,\n      \"busy\": false,\n      \"lightUnit\": \"DO\",\n      \"sensorIntervalMs\": 2000\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Lịch sử điều khiển",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/actions?device=all&page=1&limit=10&sort=desc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actions"
+              ],
+              "query": [
+                {
+                  "key": "device",
+                  "value": "all",
+                  "disabled": false
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "disabled": false
+                },
+                {
+                  "key": "sort",
+                  "value": "desc",
+                  "disabled": false
+                },
+                {
+                  "key": "action",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "result",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "device: all/pump/light/led1/led2. action: on/off; result: pending/success/failed/timeout. q tìm theo thời gian. page, limit, sort, from, to giống lịch sử cảm biến. sentAt/respondedAt là epoch mili giây; respondedAt có thể null. reason cho biết nguyên nhân lỗi.\n\n400: bộ lọc sai. 401: lỗi xác thực."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/actions?device=all&page=1&limit=10&sort=desc",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "actions"
+                  ],
+                  "query": [
+                    {
+                      "key": "device",
+                      "value": "all",
+                      "disabled": false
+                    },
+                    {
+                      "key": "page",
+                      "value": "1",
+                      "disabled": false
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10",
+                      "disabled": false
+                    },
+                    {
+                      "key": "sort",
+                      "value": "desc",
+                      "disabled": false
+                    },
+                    {
+                      "key": "action",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "result",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "q",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "device: all/pump/light/led1/led2. action: on/off; result: pending/success/failed/timeout. q tìm theo thời gian. page, limit, sort, from, to giống lịch sử cảm biến. sentAt/respondedAt là epoch mili giây; respondedAt có thể null. reason cho biết nguyên nhân lỗi.\n\n400: bộ lọc sai. 401: lỗi xác thực."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 1,\n        \"device\": \"pump\",\n        \"action\": \"on\",\n        \"result\": \"success\",\n        \"user\": \"tai_khoan_cua_ban\",\n        \"sentAt\": 1793210548000,\n        \"respondedAt\": 1793210548200,\n        \"reason\": null\n      }\n    ],\n    \"pagination\": {\n      \"total\": 1,\n      \"page\": 1,\n      \"limit\": 10,\n      \"total_pages\": 1\n    }\n  }\n}"
+            }
+          ]
         }
-      }
+      ]
     },
     {
-      "name": "Internal ACK - requires matching pending command",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "X-Internal-Key",
-            "value": "{{internalKey}}"
-          }
-        ],
-        "url": "{{baseUrl}}/devices/status",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"led1\": \"on\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
+      "name": "03 Điều khiển thiết bị",
+      "item": [
+        {
+          "name": "Bật máy bơm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/control",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "control"
+              ]
+            },
+            "description": "Gửi led1_on lên MQTT. Backend ghi pending trước, đợi phản hồi led1_on_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led1\": \"on\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowDeviceControl') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowDeviceControl=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/control",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "control"
+                  ]
+                },
+                "description": "Gửi led1_on lên MQTT. Backend ghi pending trước, đợi phản hồi led1_on_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led1\": \"on\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"device\": \"pump\",\n      \"action\": \"on\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"result\": \"success\",\n      \"sentAt\": 1793210548000,\n      \"respondedAt\": 1793210548200,\n      \"reason\": null\n    }\n  ],\n  \"error\": null\n}"
+            }
+          ]
         },
-        "auth": {
-          "type": "noauth"
+        {
+          "name": "Tắt máy bơm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/control",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "control"
+              ]
+            },
+            "description": "Gửi led1_off lên MQTT. Backend ghi pending trước, đợi phản hồi led1_off_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led1\": \"off\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowDeviceControl') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowDeviceControl=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/control",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "control"
+                  ]
+                },
+                "description": "Gửi led1_off lên MQTT. Backend ghi pending trước, đợi phản hồi led1_off_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led1\": \"off\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"device\": \"pump\",\n      \"action\": \"off\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"result\": \"success\",\n      \"sentAt\": 1793210548000,\n      \"respondedAt\": 1793210548200,\n      \"reason\": null\n    }\n  ],\n  \"error\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Bật đèn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/control",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "control"
+              ]
+            },
+            "description": "Gửi led2_on lên MQTT. Backend ghi pending trước, đợi phản hồi led2_on_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led2\": \"on\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowDeviceControl') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowDeviceControl=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/control",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "control"
+                  ]
+                },
+                "description": "Gửi led2_on lên MQTT. Backend ghi pending trước, đợi phản hồi led2_on_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led2\": \"on\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"device\": \"light\",\n      \"action\": \"on\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"result\": \"success\",\n      \"sentAt\": 1793210548000,\n      \"respondedAt\": 1793210548200,\n      \"reason\": null\n    }\n  ],\n  \"error\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Tắt đèn",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/control",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "control"
+              ]
+            },
+            "description": "Gửi led2_off lên MQTT. Backend ghi pending trước, đợi phản hồi led2_off_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led2\": \"off\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowDeviceControl') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowDeviceControl=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/control",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "control"
+                  ]
+                },
+                "description": "Gửi led2_off lên MQTT. Backend ghi pending trước, đợi phản hồi led2_off_ok rồi mới trả thành công. Mặc định chờ tối đa 10 giây. Đây là lệnh tác động phần cứng thật khi kết nối thiết bị.\n\n400: giá trị sai. 401: token lỗi. 404: khóa thiết bị lạ. 409: đang có lệnh. 429: quá 30 lệnh/phút/IP. 503: offline/lỗi gửi/lưu trữ. 504: hết thời gian chờ ACK.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led2\": \"off\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"device\": \"light\",\n      \"action\": \"off\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"result\": \"success\",\n      \"sentAt\": 1793210548000,\n      \"respondedAt\": 1793210548200,\n      \"reason\": null\n    }\n  ],\n  \"error\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "Điều khiển hai thiết bị",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/control",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "control"
+              ]
+            },
+            "description": "Backend thực hiện tuần tự theo thứ tự khóa JSON. Nếu lệnh thứ nhất thất bại thì dừng, không gửi tiếp lệnh thứ hai. Không có rollback phần cứng. Request có thể chờ gần 20 giây khi cấu hình timeout 10 giây mỗi lệnh.\n\nCùng mã lỗi với lệnh một thiết bị. Đọc từng phần tử data; không coi HTTP lỗi là toàn bộ thiết bị chưa thay đổi.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led1\": \"on\",\n  \"led2\": \"on\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowDeviceControl') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowDeviceControl=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/control",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "control"
+                  ]
+                },
+                "description": "Backend thực hiện tuần tự theo thứ tự khóa JSON. Nếu lệnh thứ nhất thất bại thì dừng, không gửi tiếp lệnh thứ hai. Không có rollback phần cứng. Request có thể chờ gần 20 giây khi cấu hình timeout 10 giây mỗi lệnh.\n\nCùng mã lỗi với lệnh một thiết bị. Đọc từng phần tử data; không coi HTTP lỗi là toàn bộ thiết bị chưa thay đổi.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led1\": \"on\",\n  \"led2\": \"on\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"device\": \"pump\",\n      \"action\": \"on\",\n      \"result\": \"success\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"sentAt\": 1793210548000,\n      \"respondedAt\": 1793210548200,\n      \"reason\": null\n    },\n    {\n      \"id\": 2,\n      \"device\": \"light\",\n      \"action\": \"on\",\n      \"result\": \"success\",\n      \"user\": \"tai_khoan_cua_ban\",\n      \"sentAt\": 1793210548300,\n      \"respondedAt\": 1793210548500,\n      \"reason\": null\n    }\n  ],\n  \"error\": null\n}"
+            }
+          ]
         }
-      }
+      ]
+    },
+    {
+      "name": "04 Hồ sơ và tài khoản",
+      "item": [
+        {
+          "name": "Đăng ký tài khoản",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Cần ALLOW_REGISTRATION=true. username 3–50 ký tự [a-z0-9_.-]. Mật khẩu ít nhất 8 ký tự và tối đa 72 byte UTF-8. confirm tùy chọn nhưng nếu có phải khớp. name tối đa 100, email tối đa 255 và phải đúng định dạng khi khác rỗng.\n\n400: dữ liệu sai. 403: tắt đăng ký. 409: trùng tài khoản. 429: giới hạn xác thực.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{registerUsername}}\",\n  \"password\": \"{{registerPassword}}\",\n  \"confirm\": \"{{registerPassword}}\",\n  \"name\": \"Hà Khánh Quân\",\n  \"email\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowAccountChanges') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowAccountChanges=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 201",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "register"
+                  ]
+                },
+                "description": "Cần ALLOW_REGISTRATION=true. username 3–50 ký tự [a-z0-9_.-]. Mật khẩu ít nhất 8 ký tự và tối đa 72 byte UTF-8. confirm tùy chọn nhưng nếu có phải khớp. name tối đa 100, email tối đa 255 và phải đúng định dạng khi khác rỗng.\n\n400: dữ liệu sai. 403: tắt đăng ký. 409: trùng tài khoản. 429: giới hạn xác thực.",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"username\": \"{{registerUsername}}\",\n  \"password\": \"{{registerPassword}}\",\n  \"confirm\": \"{{registerPassword}}\",\n  \"name\": \"Hà Khánh Quân\",\n  \"email\": \"\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": 2,\n    \"username\": \"tai_khoan_moi\",\n    \"profile\": {\n      \"name\": \"Hà Khánh Quân\",\n      \"email\": \"\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Cập nhật hồ sơ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile"
+              ]
+            },
+            "description": "Cập nhật một phần, trường không gửi giữ nguyên. Các trường: name (100), studentId (50), className (50), email (255), avatar, github/figma/postman/report (1000 ký tự). avatar chỉ nhận data URL ảnh base64 JPEG/PNG/WebP, tối đa 499.999 ký tự. Liên kết chỉ HTTP/HTTPS; giá trị rỗng để xóa. API cũng nhận alias kiểu snake_case tương ứng cột dữ liệu.\n\n400: trường lạ hoặc dữ liệu sai. 401: token lỗi.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hà Khánh Quân\",\n  \"studentId\": \"B23DCCN670\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowAccountChanges') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowAccountChanges=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/profile",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "profile"
+                  ]
+                },
+                "description": "Cập nhật một phần, trường không gửi giữ nguyên. Các trường: name (100), studentId (50), className (50), email (255), avatar, github/figma/postman/report (1000 ký tự). avatar chỉ nhận data URL ảnh base64 JPEG/PNG/WebP, tối đa 499.999 ký tự. Liên kết chỉ HTTP/HTTPS; giá trị rỗng để xóa. API cũng nhận alias kiểu snake_case tương ứng cột dữ liệu.\n\n400: trường lạ hoặc dữ liệu sai. 401: token lỗi.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Hà Khánh Quân\",\n  \"studentId\": \"B23DCCN670\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"id\": 1,\n    \"username\": \"tai_khoan_cua_ban\",\n    \"profile\": {\n      \"name\": \"Hà Khánh Quân\",\n      \"studentId\": \"B23DCCN670\"\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Đổi mật khẩu",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/profile/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "profile",
+                "password"
+              ]
+            },
+            "description": "Phải đúng mật khẩu cũ. Mật khẩu mới tuân theo quy tắc đăng ký. Thành công làm mất hiệu lực mọi token của tài khoản và đóng WebSocket; cập nhật password trong environment rồi đăng nhập lại.\n\n400: mật khẩu cũ sai hoặc mới không hợp lệ. 401: token lỗi.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_password\": \"{{password}}\",\n  \"new_password\": \"{{newPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowAccountChanges') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowAccountChanges=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });",
+                  "if (pm.response.code === 200) { pm.environment.set('token', ''); }"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/profile/password",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "profile",
+                    "password"
+                  ]
+                },
+                "description": "Phải đúng mật khẩu cũ. Mật khẩu mới tuân theo quy tắc đăng ký. Thành công làm mất hiệu lực mọi token của tài khoản và đóng WebSocket; cập nhật password trong environment rồi đăng nhập lại.\n\n400: mật khẩu cũ sai hoặc mới không hợp lệ. 401: token lỗi.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"old_password\": \"{{password}}\",\n  \"new_password\": \"{{newPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"message\": \"Đã đổi mật khẩu. Vui lòng đăng nhập lại.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Đăng xuất mọi phiên",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Tăng token_version của tài khoản và thu hồi mọi phiên của tài khoản đó, bao gồm phiên Web đang mở. Sau request này cần đăng nhập lại.\n\n401: token lỗi."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowAccountChanges') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowAccountChanges=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });",
+                  "if (pm.response.code === 200) { pm.environment.set('token', ''); }"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/logout",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "description": "Tăng token_version của tài khoản và thu hồi mọi phiên của tài khoản đó, bao gồm phiên Web đang mở. Sau request này cần đăng nhập lại.\n\n401: token lỗi."
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"message\": \"Đã đăng xuất tất cả phiên của tài khoản.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 API nội bộ",
+      "item": [
+        {
+          "name": "Ghi bộ giá trị cảm biến",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Internal-Key",
+                "value": "{{internalKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sensors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sensors"
+              ]
+            },
+            "description": "Dùng X-Internal-Key đúng INTERNAL_API_KEY. temperature là số −40 đến 80; humidity là số 0–100; light chỉ 0 hoặc 1. Không nhận chuỗi số. Backend gán thời gian nhận và lưu ba bản ghi trong một giao dịch. Chỉ dùng môi trường kiểm thử khi muốn tạo dữ liệu mẫu; luồng vận hành thật nhận dữ liệu qua MQTT.\n\n400: thiếu hoặc sai giá trị. 401: khóa nội bộ sai.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"temperature\": 27.5,\n  \"humidity\": 65,\n  \"light\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowInternalWrites') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowInternalWrites=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 201",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Internal-Key",
+                    "value": "{{internalKey}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/sensors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "sensors"
+                  ]
+                },
+                "description": "Dùng X-Internal-Key đúng INTERNAL_API_KEY. temperature là số −40 đến 80; humidity là số 0–100; light chỉ 0 hoặc 1. Không nhận chuỗi số. Backend gán thời gian nhận và lưu ba bản ghi trong một giao dịch. Chỉ dùng môi trường kiểm thử khi muốn tạo dữ liệu mẫu; luồng vận hành thật nhận dữ liệu qua MQTT.\n\n400: thiếu hoặc sai giá trị. 401: khóa nội bộ sai.",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"temperature\": 27.5,\n  \"humidity\": 65,\n  \"light\": 1\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": [\n    {\n      \"id\": 1,\n      \"type\": \"temperature\",\n      \"value\": 27.5,\n      \"ts\": 1793210548000,\n      \"measured_at\": \"2026-10-28T18:02:28.000Z\"\n    },\n    {\n      \"id\": 2,\n      \"type\": \"humidity\",\n      \"value\": 65,\n      \"ts\": 1793210548000,\n      \"measured_at\": \"2026-10-28T18:02:28.000Z\"\n    },\n    {\n      \"id\": 3,\n      \"type\": \"light\",\n      \"value\": 1,\n      \"ts\": 1793210548000,\n      \"measured_at\": \"2026-10-28T18:02:28.000Z\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Xác nhận lệnh đang chờ",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Internal-Key",
+                "value": "{{internalKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "status"
+              ]
+            },
+            "description": "Chỉ chấp nhận khi có lệnh led1_on đang chờ tương ứng. Không phải API đặt tùy ý trạng thái thiết bị. Muốn thử phải gửi request điều khiển ở tab khác rồi gửi xác nhận trước khi hết timeout.\n\n400: dữ liệu sai. 401: khóa nội bộ sai. 409: không có lệnh chờ khớp. 404: khóa thiết bị lạ.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"led1\": \"on\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('allowInternalWrites') !== 'true') {",
+                  "  console.info('Bỏ qua: đặt allowInternalWrites=true để gửi request này.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(true); });",
+                  "pm.test('Có trường data', function () { pm.expect(body).to.have.property('data'); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 200",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "X-Internal-Key",
+                    "value": "{{internalKey}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/devices/status",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "devices",
+                    "status"
+                  ]
+                },
+                "description": "Chỉ chấp nhận khi có lệnh led1_on đang chờ tương ứng. Không phải API đặt tùy ý trạng thái thiết bị. Muốn thử phải gửi request điều khiển ở tab khác rồi gửi xác nhận trước khi hết timeout.\n\n400: dữ liệu sai. 401: khóa nội bộ sai. 409: không có lệnh chờ khớp. 404: khóa thiết bị lạ.",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"led1\": \"on\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"data\": {\n    \"devices\": [\n      {\n        \"id\": 1,\n        \"name\": \"Máy bơm nước\",\n        \"device_key\": \"pump\",\n        \"mqtt_topic\": \"led1\",\n        \"current_status\": \"on\",\n        \"confirmed_at\": \"2026-10-28T18:02:28.000Z\",\n        \"pending\": false\n      },\n      {\n        \"id\": 2,\n        \"name\": \"Đèn\",\n        \"device_key\": \"light\",\n        \"mqtt_topic\": \"led2\",\n        \"current_status\": null,\n        \"confirmed_at\": null,\n        \"pending\": false\n      }\n    ],\n    \"status\": {\n      \"online\": true,\n      \"brokerConnected\": true,\n      \"lastSensorAt\": 1793210548000,\n      \"busy\": false,\n      \"lightUnit\": \"DO\",\n      \"sensorIntervalMs\": 2000\n    }\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Kiểm tra lỗi",
+      "item": [
+        {
+          "name": "Quên mật khẩu chưa hỗ trợ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot"
+              ]
+            },
+            "description": "Request dùng để chứng minh chức năng chưa cấu hình email; không khẳng định đã gửi thư.\n\nLuôn trả 501 khi chưa bị chặn bởi rate limit.",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nguoidung@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 501', function () { pm.response.to.have.status(501); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 501",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/forgot",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "forgot"
+                  ]
+                },
+                "description": "Request dùng để chứng minh chức năng chưa cấu hình email; không khẳng định đã gửi thư.\n\nLuôn trả 501 khi chưa bị chặn bởi rate limit.",
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"nguoidung@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Not Implemented",
+              "code": 501,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"Chưa cấu hình dịch vụ gửi email khôi phục mật khẩu. Liên hệ người quản trị.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Không có token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Kiểm tra API bảo vệ từ chối truy cập không có Bearer token.\n\n",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 401",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/users/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                },
+                "description": "Kiểm tra API bảo vệ từ chối truy cập không có Bearer token.\n\n",
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"Vui lòng đăng nhập.\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Bộ lọc cảm biến không hợp lệ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sensors?type=invalid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sensors"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "invalid",
+                  "disabled": false
+                }
+              ]
+            },
+            "description": "Chứng minh loại cảm biến ngoài danh sách bị từ chối.\n\n"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Cấu trúc phản hồi', function () { pm.expect(body.success).to.eql(false); });"
+                ]
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "Ví dụ minh họa HTTP 400",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/sensors?type=invalid",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "sensors"
+                  ],
+                  "query": [
+                    {
+                      "key": "type",
+                      "value": "invalid",
+                      "disabled": false
+                    }
+                  ]
+                },
+                "description": "Chứng minh loại cảm biến ngoài danh sách bị từ chối.\n\n"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"error\": \"Bộ lọc không hợp lệ.\"\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
