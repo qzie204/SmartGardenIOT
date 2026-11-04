@@ -21,6 +21,7 @@
     const sensor = SG.META[reading.type];
     const recordId = String(reading.id).padStart(4, '0');
     const timestamp = new Date(reading.ts).toISOString();
+    const displayTime = SG.formatDateTime(reading.ts);
 
     return [
       '<tr>',
@@ -31,7 +32,12 @@
       `${sensor.label}</span>`,
       '</td>',
       `<td class="num">${SG.formatReading(reading)}</td>`,
-      `<td><time datetime="${timestamp}">${SG.formatDateTime(reading.ts)}</time></td>`,
+      '<td><div class="reading-time">',
+      `<time datetime="${timestamp}">${displayTime}</time>`,
+      `<button type="button" class="icon-btn copy-time" data-copy-time="${SG.escapeHtml(displayTime)}"`,
+      ` title="Sao chép thời gian" aria-label="Sao chép thời gian ${SG.escapeHtml(displayTime)}">`,
+      SG.renderIcon('ph-copy'),
+      '</button></div></td>',
       '</tr>'
     ].join('');
   }
@@ -109,6 +115,57 @@
     renderDataPage();
   }
 
+  function copyTimeWithSelection(text) {
+    // Dùng khi mở web qua HTTP trong mạng LAN, nơi Clipboard API có thể bị chặn.
+    const previousFocus = document.activeElement;
+    const input = document.createElement('textarea');
+    input.value = text;
+    input.readOnly = true;
+    input.style.position = 'fixed';
+    input.style.opacity = '0';
+    document.body.appendChild(input);
+    input.select();
+    try {
+      const copied = document.execCommand('copy');
+      if (!copied) {
+        throw new Error('Không thể sao chép thời gian.');
+      }
+    } finally {
+      input.remove();
+      if (previousFocus) {
+        previousFocus.focus();
+      }
+    }
+  }
+
+  async function copyTimeToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch (error) {
+        // Thử cách chọn văn bản nếu trình duyệt từ chối quyền clipboard.
+      }
+    }
+    copyTimeWithSelection(text);
+  }
+
+  async function handleCopyTime(event) {
+    const button = event.target.closest('[data-copy-time]');
+    if (!button || button.disabled) {
+      return;
+    }
+    button.disabled = true;
+    try {
+      await copyTimeToClipboard(button.dataset.copyTime);
+      SG.toast('Đã sao chép thời gian.');
+    } catch (error) {
+      SG.toast('Không thể sao chép. Hãy chọn và sao chép thời gian trực tiếp.', 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   // Gắn sự kiện sau khi khai báo các hàm xử lý.
   select('#d-by').onchange = handleFilterTypeChange;
   select('#d-q').oninput = applyFilters;
@@ -118,6 +175,7 @@
   };
   select('#d-cl').onclick = clearFilters;
   select('#d-sort').onclick = toggleSortOrder;
+  select('#d-body').onclick = handleCopyTime;
 
   SG.renderData = renderDataPage;
   SG.on('data', () => {

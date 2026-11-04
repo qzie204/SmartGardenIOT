@@ -3,7 +3,8 @@
   const select = SG.select;
   const projectLinks = {
     github: 'https://github.com/qzie204/SmartGardenIOT',
-    figma: 'https://www.figma.com/design/xgHBhENazbuOp2qEnhhsKh/SmartGarden?node-id=0-1&t=VoRbXyS2PHbkL9PO-1'
+    figma: 'https://www.figma.com/design/xgHBhENazbuOp2qEnhhsKh/SmartGarden?node-id=0-1&t=VoRbXyS2PHbkL9PO-1',
+    report: 'https://docs.google.com/document/d/1u2QRkixixLeBqqETdUN2Px1GWnSUmXtmtfT7tQvTPzM/edit?usp=sharing'
   };
   const fields = [
     ['name', 'Họ và tên', 'text'],
@@ -209,7 +210,13 @@
     let note = '<p>Chưa thêm liên kết</p>';
 
     // Tên file tải về do dự án khai báo, không lấy từ dữ liệu hồ sơ.
-    if (resource.fileName) {
+    if (resource.openPostman) {
+      // Chỉ cho phép giao thức ứng dụng cố định này, không lấy URI từ hồ sơ.
+      tag = 'a';
+      actionIcon = 'ph-arrow-up-right';
+      attributes = 'href="postman://" aria-label="Mở ứng dụng Postman trên máy"';
+      note = '';
+    } else if (resource.fileName) {
       safeUrl = '/assets/documents/' + encodeURIComponent(resource.fileName);
       tag = 'a';
       actionIcon = 'ph-download-simple';
@@ -240,8 +247,8 @@
       {
         icon: 'ph-file-doc',
         title: 'Báo cáo dự án',
-        description: 'Báo cáo theo mẫu · Word',
-        fileName: 'BaoCao_IOT_VuonThongMinh_TheoMau.docx'
+        description: 'Xem báo cáo trên Google Docs',
+        url: projectLinks.report
       },
       {
         icon: 'ph-file-text',
@@ -252,8 +259,8 @@
       {
         icon: 'ph-package',
         title: 'API Postman',
-        description: '21 request, environment và hướng dẫn · ZIP',
-        fileName: 'SmartGarden_Postman.zip'
+        description: 'Mở ứng dụng Postman trên máy',
+        openPostman: true
       },
       {
         icon: 'ph-file-text',

@@ -453,6 +453,19 @@
     margin-bottom: 18px
 }
 
+.reading-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap
+}
+
+.reading-time .copy-time {
+    width: 30px;
+    height: 30px;
+    font-size: 17px
+}
+
 .filter-tabs {
     display: flex;
     flex-wrap: wrap;
