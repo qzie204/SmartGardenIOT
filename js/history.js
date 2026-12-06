@@ -24,16 +24,21 @@
   }
 
   function showCommandDetails(id) {
-    const command = [...SG.state.commands, ...pageCommands].find(candidate => {
+    // Tìm trong danh sách lệnh cập nhật trực tiếp trước, rồi đến trang lịch sử đang xem.
+    const availableCommands = [...SG.state.commands, ...pageCommands];
+    const command = availableCommands.find(function matchesId(candidate) {
       return candidate.id === id;
     });
     if (!command) {
       return;
     }
-    const title = 'Chi tiết lệnh #' + String(command.id).padStart(3, '0');
-    const reason = command.reason
-      ? `<p class="notice">${SG.escapeHtml(command.reason)} Kiểm tra thiết bị trước khi gửi lại lệnh tại Tổng quan.</p>`
-      : '';
+    const displayId = String(command.id).padStart(3, '0');
+    const title = 'Chi tiết lệnh #' + displayId;
+    let reason = '';
+    if (command.reason) {
+      const safeReason = SG.escapeHtml(command.reason);
+      reason = `<p class="notice">${safeReason} Kiểm tra thiết bị trước khi gửi lại lệnh tại Tổng quan.</p>`;
+    }
     const body = [
       `<p>${SG.getActionLabel(command.action)} ${SG.DEV[command.device].name.toLowerCase()}</p>`,
       '<dl>',
@@ -54,7 +59,9 @@
   function renderCommandRow(command) {
     const device = SG.DEV[command.device];
     const recordId = String(command.id).padStart(3, '0');
-    const timestamp = new Date(command.sentAt).toISOString();
+    const sentAt = new Date(command.sentAt);
+    const timestamp = sentAt.toISOString();
+    const displayTime = SG.formatDateTime(command.sentAt);
     return [
       '<tr>',
       `<td class="record-id">#${recordId}</td>`,
@@ -62,7 +69,7 @@
       `<td>${SG.getActionLabel(command.action)}</td>`,
       `<td>${SG.escapeHtml(command.user)}</td>`,
       `<td>${SG.badge(command.result)}</td>`,
-      `<td><time datetime="${timestamp}">${SG.formatDateTime(command.sentAt)}</time></td>`,
+      `<td><time datetime="${timestamp}">${displayTime}</time></td>`,
       '<td>',
       `<button class="text-btn" data-id="${command.id}" aria-label="Chi tiết lệnh ${command.id}">`,
       `Chi tiết ${SG.renderIcon('ph-arrow-up-right')}</button>`,
@@ -78,36 +85,52 @@
     if (filters.ascending) {
       sort = 'asc';
     }
-    const query = new URLSearchParams({ q: filters.query, device: filters.device, action: filters.action, result: filters.result, page: filters.page, limit: filters.size, sort });
+    const searchParams = new URLSearchParams({
+      q: filters.query,
+      device: filters.device,
+      action: filters.action,
+      result: filters.result,
+      page: filters.page,
+      limit: filters.size,
+      sort
+    });
+    const queryString = searchParams.toString();
+    const requestPath = '/actions?' + queryString;
     let result;
     try {
-      result = await SG.api.request('/actions?' + query);
+      result = await SG.api.request(requestPath);
     } catch (error) {
       if (currentRequest === requestNumber) {
         select('#h-body').innerHTML = '<tr><td colspan="7" class="none">' + SG.escapeHtml(error.message) + '</td></tr>';
       }
       return;
     }
+    // Nếu đã có yêu cầu mới hơn, giữ kết quả của bộ lọc mới trên màn hình.
     if (currentRequest !== requestNumber) {
       return;
     }
     const rows = result.items;
+    const pagination = result.pagination;
     pageCommands = rows;
-    filters.page = result.pagination.page;
-    SG.pager('#h-pg', filters, result.pagination.total, renderHistoryPage);
+    filters.page = pagination.page;
+    SG.pager('#h-pg', filters, pagination.total, renderHistoryPage);
 
+    const table = select('#h-body');
     if (rows.length === 0) {
-      select('#h-body').innerHTML = `<tr><td colspan="7" class="none">${SG.empty()}</td></tr>`;
+      const emptyMessage = SG.empty();
+      table.innerHTML = `<tr><td colspan="7" class="none">${emptyMessage}</td></tr>`;
     } else {
-      select('#h-body').innerHTML = rows.map(renderCommandRow).join('');
+      const rowMarkup = rows.map(renderCommandRow);
+      table.innerHTML = rowMarkup.join('');
     }
 
-    select('#h-body').querySelectorAll('[data-id]').forEach(button => {
-
-      button.onclick = () => {
-        SG.showCommand(Number(button.dataset.id));
+    const detailsButtons = table.querySelectorAll('[data-id]');
+    for (const button of detailsButtons) {
+      button.onclick = function openCommandDetails() {
+        const commandId = Number(button.dataset.id);
+        SG.showCommand(commandId);
       };
-    });
+    }
   }
 
   select('#h-q').oninput = event => {
@@ -120,14 +143,13 @@
     ['#h-act', 'action'],
     ['#h-res', 'result']
   ];
-  filterFields.forEach(([selector, key]) => {
-
-    select(selector).onchange = event => {
+  for (const [selector, key] of filterFields) {
+    select(selector).onchange = function updateHistoryFilter(event) {
       filters[key] = event.target.value;
       filters.page = 1;
       renderHistoryPage();
     };
-  });
+  }
 
   select('#h-ord').onchange = event => {
     filters.ascending = event.target.value === 'old';
@@ -136,17 +158,16 @@
   };
 
   function clearFilters() {
-    Object.assign(filters, {
-      query: '',
-      device: '',
-      action: '',
-      result: '',
-      ascending: false,
-      page: 1
-    });
-    ['#h-q', '#h-dev', '#h-act', '#h-res'].forEach(selector => {
+    filters.query = '';
+    filters.device = '';
+    filters.action = '';
+    filters.result = '';
+    filters.ascending = false;
+    filters.page = 1;
+    const filterSelectors = ['#h-q', '#h-dev', '#h-act', '#h-res'];
+    for (const selector of filterSelectors) {
       select(selector).value = '';
-    });
+    }
     select('#h-ord').value = 'new';
     renderHistoryPage();
   }
@@ -157,14 +178,18 @@
   });
   SG.showCommand = showCommandDetails;
   SG.renderHist = renderHistoryPage;
-  SG.on('cmd', () => {
-    if (SG.state.user) {
-      if (SG.currentPage === 'history') {
-        renderHistoryPage();
-      }
-      if (select('#dlg').open && select('#dlg').dataset.commandId) {
-        SG.showCommand(+select('#dlg').dataset.commandId);
-      }
+  SG.on('cmd', function refreshCommandView() {
+    if (!SG.state.user) {
+      return;
+    }
+    if (SG.currentPage === 'history') {
+      renderHistoryPage();
+    }
+    const dialog = select('#dlg');
+    if (dialog.open && dialog.dataset.commandId) {
+      // Giữ hộp thoại ở đúng lệnh đang xem và cập nhật nội dung theo sự kiện mới.
+      const commandId = Number(dialog.dataset.commandId);
+      SG.showCommand(commandId);
     }
   });
 })();

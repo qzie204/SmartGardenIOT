@@ -1,0 +1,10 @@
+{
+  "additionalFiles": "..\\..,..\\..",
+  "builtInLibrariesFolders": "C:\\Users\\qzie2\\AppData\\Local\\Arduino15\\libraries",
+  "compiler.optimization_flags": "",
+  "customBuildProperties": "",
+  "fqbn": "esp8266:esp8266:nodemcuv2",
+  "hardwareFolders": "C:\\Users\\qzie2\\AppData\\Local\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.2,C:\\Users\\qzie2\\AppData\\Local\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.2",
+  "otherLibrariesFolders": "c:\\Users\\qzie2\\OneDrive\\Documents\\Arduino\\libraries",
+  "sketchLocation": "D:\\Code\\SmartGarden\\firmware\\SmartGarden"
+}

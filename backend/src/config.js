@@ -40,9 +40,11 @@ function loadConfig() {
   if (!['mysql', 'sqlite'].includes(storageDriver)) {
     throw new Error('STORAGE_DRIVER chỉ nhận mysql hoặc sqlite.');
   }
+  const sqlitePath = process.env.SQLITE_FILE || 'data/smart-garden.sqlite';
+  const sqliteFile = path.resolve(__dirname, '../..', sqlitePath);
   return {
     storageDriver,
-    sqliteFile: path.resolve(__dirname, '../..', process.env.SQLITE_FILE || 'data/smart-garden.sqlite'),
+    sqliteFile,
     host: process.env.HOST || '127.0.0.1',
     port: readInteger('PORT', 8080, 1, 65535),
     database: databaseConfig(),

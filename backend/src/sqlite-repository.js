@@ -3,27 +3,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { SENSOR_IDS } = require('./catalog');
 
 function mapUser(row) {
   if (!row) {
     return null;
   }
+  const profile = JSON.parse(row.profile_json);
   return {
     id: row.id,
     username: row.username,
     passwordHash: row.password_hash,
     tokenVersion: row.token_version,
-    profile: JSON.parse(row.profile_json)
+    profile
   };
 }
 
 function mapReading(row) {
+  const measuredAt = new Date(row.measured_at);
   return {
     id: row.id,
     type: row.type,
+    simulated: row.type === 'co2',
     value: row.value,
     ts: row.measured_at,
-    measured_at: new Date(row.measured_at).toISOString()
+    measured_at: measuredAt.toISOString()
   };
 }
 
@@ -59,8 +63,9 @@ function addTimeSearch(query, column, conditions, parameters) {
   }
   const fullDate = "strftime('%d%m%Y%H%M%S', " + column + " / 1000, 'unixepoch', '+7 hours')";
   const shortDate = '(substr(' + fullDate + ', 1, 4) || substr(' + fullDate + ', 7))';
+  const pattern = '%' + digits + '%';
   conditions.push('(' + fullDate + ' LIKE ? OR ' + shortDate + ' LIKE ?)');
-  parameters.push('%' + digits + '%', '%' + digits + '%');
+  parameters.push(pattern, pattern);
 }
 
 class SqliteRepository {
@@ -76,8 +81,10 @@ class SqliteRepository {
       this.lock.exec('BEGIN EXCLUSIVE');
       this.db = new DatabaseSync(this.filename);
       this.db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
-      const schema = fs.readFileSync(path.join(__dirname, '../sql/schema-sqlite.sql'), 'utf8');
+      const schemaPath = path.join(__dirname, '../sql/schema-sqlite.sql');
+      const schema = fs.readFileSync(schemaPath, 'utf8');
       this.db.exec(schema);
+      this.migrateSensorTypes();
     } catch (error) {
       this.close();
       if (error.message.includes('database is locked')) {
@@ -98,7 +105,32 @@ class SqliteRepository {
     }
   }
 
+  migrateSensorTypes() {
+    const getTableDefinition = this.db.prepare("SELECT sql FROM sqlite_master WHERE name = 'sensor_reading'");
+    const table = getTableDefinition.get();
+    if (table.sql.includes("'co2'")) {
+      return;
+    }
+    // Giữ nguyên ID và dữ liệu cũ khi mở rộng CHECK của SQLite.
+    this.transaction(() => {
+      this.db.exec(`
+        CREATE TABLE sensor_reading_v2 (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          type TEXT NOT NULL CHECK(type IN ('temperature', 'humidity', 'light', 'co2')),
+          value REAL NOT NULL,
+          measured_at INTEGER NOT NULL
+        );
+        INSERT INTO sensor_reading_v2 SELECT * FROM sensor_reading;
+        DROP TABLE sensor_reading;
+        ALTER TABLE sensor_reading_v2 RENAME TO sensor_reading;
+        CREATE INDEX idx_reading_time ON sensor_reading(measured_at, id);
+        CREATE INDEX idx_reading_type_time ON sensor_reading(type, measured_at, id);
+      `);
+    });
+  }
+
   transaction(work) {
+    // BEGIN IMMEDIATE giữ quyền ghi trước để cập nhật cả nhóm hoặc hoàn tác cả nhóm.
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = work();
@@ -115,22 +147,36 @@ class SqliteRepository {
   }
 
   async findUser(username) {
-    return mapUser(this.db.prepare('SELECT * FROM users WHERE username = ?').get(username));
+    const statement = this.db.prepare('SELECT * FROM users WHERE username = ?');
+    const row = statement.get(username);
+    return mapUser(row);
   }
 
   async userById(id) {
-    return mapUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    const statement = this.db.prepare('SELECT * FROM users WHERE id = ?');
+    const row = statement.get(id);
+    return mapUser(row);
   }
 
   async createUser(username, passwordHash, name, email) {
     const profile = {
-      name, email, studentId: '', className: '', avatar: '',
-      github: '', figma: '', postman: '', report: ''
+      name,
+      email,
+      studentId: '',
+      className: '',
+      avatar: '',
+      github: '',
+      figma: '',
+      postman: '',
+      report: ''
     };
     try {
-      const result = this.db.prepare('INSERT INTO users (username, password_hash, profile_json, created_at) VALUES (?, ?, ?, ?)')
-        .run(username, passwordHash, JSON.stringify(profile), Date.now());
-      return this.userById(Number(result.lastInsertRowid));
+      const statement = this.db.prepare('INSERT INTO users (username, password_hash, profile_json, created_at) VALUES (?, ?, ?, ?)');
+      const profileJson = JSON.stringify(profile);
+      const createdAt = Date.now();
+      const insertResult = statement.run(username, passwordHash, profileJson, createdAt);
+      const userId = Number(insertResult.lastInsertRowid);
+      return this.userById(userId);
     } catch (error) {
       if (error.message.includes('UNIQUE constraint failed: users.username')) {
         error.code = 'ER_DUP_ENTRY';
@@ -148,33 +194,49 @@ class SqliteRepository {
   }
 
   async saveProfile(id, profile) {
-    const user = mapUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+    const selectUser = this.db.prepare('SELECT * FROM users WHERE id = ?');
+    const row = selectUser.get(id);
+    const user = mapUser(row);
     const updatedProfile = { ...user.profile, ...profile };
-    this.db.prepare('UPDATE users SET profile_json = ? WHERE id = ?').run(JSON.stringify(updatedProfile), id);
+    const updateProfile = this.db.prepare('UPDATE users SET profile_json = ? WHERE id = ?');
+    const profileJson = JSON.stringify(updatedProfile);
+    updateProfile.run(profileJson, id);
     return this.userById(id);
   }
 
+  // Lưu một dòng mỗi loại cảm biến, dùng chung mốc thời gian của gói đo.
   async insertReadings(values, date) {
     return this.transaction(() => {
       const statement = this.db.prepare('INSERT INTO sensor_reading (type, value, measured_at) VALUES (?, ?, ?)');
       const readings = [];
-      for (const type of ['temperature', 'humidity', 'light']) {
-        const result = statement.run(type, values[type], date.getTime());
-        readings.push({
-          id: Number(result.lastInsertRowid),
+      for (const type of Object.keys(SENSOR_IDS)) {
+        const value = values[type];
+        const simulated = type === 'co2';
+        if (simulated && value === undefined) {
+          continue;
+        }
+        const measuredAtMs = date.getTime();
+        const insertResult = statement.run(type, value, measuredAtMs);
+        const reading = {
+          id: Number(insertResult.lastInsertRowid),
           type,
-          value: values[type],
-          ts: date.getTime(),
+          simulated,
+          value,
+          ts: measuredAtMs,
           measured_at: date.toISOString()
-        });
+        };
+        readings.push(reading);
       }
       return readings;
     });
   }
 
   async latestReadings(limit) {
-    return this.db.prepare('SELECT * FROM sensor_reading ORDER BY measured_at DESC, id DESC LIMIT ?')
-      .all(limit * 3).map(mapReading);
+    const statement = this.db.prepare('SELECT * FROM sensor_reading ORDER BY measured_at DESC, id DESC LIMIT ?');
+    const sensorCount = Object.keys(SENSOR_IDS).length;
+    const rowLimit = limit * sensorCount;
+    const rows = statement.all(rowLimit);
+    return rows.map(mapReading);
   }
 
   async listReadings(filters) {
@@ -185,14 +247,17 @@ class SqliteRepository {
       parameters.push(filters.type);
     }
     addDateFilters(filters, 'r.measured_at', conditions, parameters);
-    if (filters.q) {
+    const searchText = filters.q;
+    if (searchText) {
       if (filters.by === 'time') {
-        addTimeSearch(filters.q, 'r.measured_at', conditions, parameters);
+        addTimeSearch(searchText, 'r.measured_at', conditions, parameters);
       } else {
+        // Áp dụng loại cảm biến đang tìm khi người dùng đã nhập giá trị.
         conditions.push('r.type = ?');
         parameters.push(filters.by);
-        const query = filters.q.replace(',', '.');
-        if (!/^-?\d*\.?\d*$/.test(query)) {
+        const normalizedValue = searchText.replace(',', '.');
+        const isNumericSearch = /^-?\d*\.?\d*$/.test(normalizedValue);
+        if (!isNumericSearch) {
           conditions.push('1 = 0');
         } else {
           let format = '%.0f';
@@ -200,7 +265,8 @@ class SqliteRepository {
             format = '%.1f';
           }
           conditions.push('printf(?, r.value) LIKE ?');
-          parameters.push(format, '%' + query + '%');
+          const pattern = '%' + normalizedValue + '%';
+          parameters.push(format, pattern);
         }
       }
     }
@@ -225,17 +291,29 @@ class SqliteRepository {
   }
 
   async createCommand(device, action, user) {
-    const row = this.db.prepare('SELECT id FROM device WHERE device_key = ?').get(device);
+    const selectDevice = this.db.prepare('SELECT id FROM device WHERE device_key = ?');
+    const row = selectDevice.get(device);
     const date = Date.now();
-    const result = this.db.prepare("INSERT INTO device_log (device_id, user_id, action, result, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)")
-      .run(row.id, user.id, action, date, date);
-    return { id: Number(result.lastInsertRowid), device, action, result: 'pending', user: user.username, sentAt: date, respondedAt: null, reason: null };
+    const sql = "INSERT INTO device_log (device_id, user_id, action, result, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)";
+    const insertCommand = this.db.prepare(sql);
+    const insertResult = insertCommand.run(row.id, user.id, action, date, date);
+    return {
+      id: Number(insertResult.lastInsertRowid),
+      device,
+      action,
+      result: 'pending',
+      user: user.username,
+      sentAt: date,
+      respondedAt: null,
+      reason: null
+    };
   }
 
   async finishCommand(command, result, reason) {
     const date = Date.now();
     let respondedAt = null;
     let currentStatus = null;
+    // Chỉ có xác nhận thành công mới biết thiết bị đã bật hoặc tắt.
     if (result === 'success') {
       respondedAt = date;
       currentStatus = command.action;
@@ -274,16 +352,25 @@ class SqliteRepository {
   }
 
   paginate(columns, from, parameters, timeColumn, idColumn, filters, mapper) {
-    const total = this.db.prepare('SELECT COUNT(*) AS total' + from).get(...parameters).total;
-    const totalPages = Math.max(1, Math.ceil(total / filters.limit));
+    const countRows = this.db.prepare('SELECT COUNT(*) AS total' + from);
+    const count = countRows.get(...parameters);
+    const total = count.total;
+    const pagesWithData = Math.ceil(total / filters.limit);
+    const totalPages = Math.max(1, pagesWithData);
     const page = Math.min(filters.page, totalPages);
+    const offset = (page - 1) * filters.limit;
     let direction = 'DESC';
     if (filters.sort === 'asc') {
       direction = 'ASC';
     }
-    const sql = 'SELECT ' + columns + from + ' ORDER BY ' + timeColumn + ' ' + direction + ', ' + idColumn + ' ' + direction + ' LIMIT ? OFFSET ?';
-    const rows = this.db.prepare(sql).all(...parameters, filters.limit, (page - 1) * filters.limit);
-    return { items: rows.map(mapper), pagination: { total, page, limit: filters.limit, total_pages: totalPages } };
+    // Nếu thời gian trùng nhau, dùng ID để sắp các hàng theo thứ tự cố định.
+    const orderBy = ' ORDER BY ' + timeColumn + ' ' + direction + ', ' + idColumn + ' ' + direction;
+    const sql = 'SELECT ' + columns + from + orderBy + ' LIMIT ? OFFSET ?';
+    const selectPage = this.db.prepare(sql);
+    const rows = selectPage.all(...parameters, filters.limit, offset);
+    const items = rows.map(mapper);
+    const pagination = { total, page, limit: filters.limit, total_pages: totalPages };
+    return { items, pagination };
   }
 }
 

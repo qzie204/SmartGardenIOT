@@ -1,11 +1,16 @@
 'use strict';
 
-const SENSOR_IDS = { temperature: 1, humidity: 2, light: 3 };
-const DEVICE_IDS = { pump: 1, light: 2 };
+const { SENSOR_IDS, DEVICE_IDS } = require('./catalog');
 const PROFILE_COLUMNS = {
-  name: 'full_name', studentId: 'student_id', className: 'class_name', email: 'email',
-  avatar: 'avatar_url', github: 'github_link', figma: 'figma_link',
-  postman: 'postman_link', report: 'report_link'
+  name: 'full_name',
+  studentId: 'student_id',
+  className: 'class_name',
+  email: 'email',
+  avatar: 'avatar_url',
+  github: 'github_link',
+  figma: 'figma_link',
+  postman: 'postman_link',
+  report: 'report_link'
 };
 
 function mapUser(row) {
@@ -29,6 +34,7 @@ function mapReading(row) {
   return {
     id: row.id,
     type: row.type,
+    simulated: row.type === 'co2',
     value: Number(row.value),
     ts: row.measured_at.getTime(),
     measured_at: row.measured_at.toISOString()
@@ -71,8 +77,11 @@ function addTimeSearch(query, column, conditions, parameters) {
   }
   // DB lưu UTC; ô tìm kiếm trên giao diện dùng giờ Việt Nam.
   const localTime = 'DATE_ADD(' + column + ', INTERVAL 7 HOUR)';
-  conditions.push('(DATE_FORMAT(' + localTime + ", '%d%m%y%H%i%s') LIKE ? OR DATE_FORMAT(" + localTime + ", '%d%m%Y%H%i%s') LIKE ?)");
-  parameters.push('%' + digits + '%', '%' + digits + '%');
+  const shortDate = 'DATE_FORMAT(' + localTime + ", '%d%m%y%H%i%s')";
+  const fullDate = 'DATE_FORMAT(' + localTime + ", '%d%m%Y%H%i%s')";
+  const pattern = '%' + digits + '%';
+  conditions.push('(' + shortDate + ' LIKE ? OR ' + fullDate + ' LIKE ?)');
+  parameters.push(pattern, pattern);
 }
 
 class Repository {
@@ -80,6 +89,7 @@ class Repository {
     this.pool = pool;
   }
 
+  // Gom thao tác thành một giao dịch. Nếu có lỗi thì hoàn tác cả nhóm.
   async transaction(work) {
     const connection = await this.pool.getConnection();
     try {
@@ -137,31 +147,49 @@ class Repository {
       }
     }
     if (assignments.length > 0) {
+      const updatedColumns = assignments.join(', ');
+      const sql = 'UPDATE users SET ' + updatedColumns + ' WHERE id = ?';
       parameters.push(id);
-      await this.pool.execute('UPDATE users SET ' + assignments.join(', ') + ' WHERE id = ?', parameters);
+      await this.pool.execute(sql, parameters);
     }
     return this.userById(id);
   }
 
+  // Một gói đo tạo nhiều bản ghi cùng mốc. Cả gói được lưu trong một giao dịch.
   async insertReadings(values, measuredAt) {
     return this.transaction(async function insertBatch(connection) {
+      const sql = 'INSERT INTO sensor_reading (sensor_type_id, value, measured_at) VALUES (?, ?, ?)';
       const readings = [];
       for (const [type, sensorId] of Object.entries(SENSOR_IDS)) {
-        const [result] = await connection.execute(
-          'INSERT INTO sensor_reading (sensor_type_id, value, measured_at) VALUES (?, ?, ?)',
-          [sensorId, values[type], measuredAt]
-        );
-        readings.push({ id: result.insertId, type, value: values[type], ts: measuredAt.getTime(), measured_at: measuredAt.toISOString() });
+        const value = values[type];
+        const simulated = type === 'co2';
+        if (simulated && value === undefined) {
+          continue;
+        }
+        const parameters = [sensorId, value, measuredAt];
+        const [insertResult] = await connection.execute(sql, parameters);
+        const reading = {
+          id: insertResult.insertId,
+          type,
+          simulated,
+          value,
+          ts: measuredAt.getTime(),
+          measured_at: measuredAt.toISOString()
+        };
+        readings.push(reading);
       }
       return readings;
     });
   }
 
   async latestReadings(limit) {
-    const count = limit * 3;
-    const [rows] = await this.pool.query(
-      'SELECT r.*, t.name AS type FROM sensor_reading r JOIN sensor_type t ON t.id = r.sensor_type_id ORDER BY r.measured_at DESC, r.id DESC LIMIT ' + count
-    );
+    const sensorCount = Object.keys(SENSOR_IDS).length;
+    // limit là số mốc muốn vẽ. Mỗi mốc có thể có một bản ghi cho mỗi loại cảm biến.
+    const rowLimit = limit * sensorCount;
+    const sql = 'SELECT r.*, t.name AS type FROM sensor_reading r '
+      + 'JOIN sensor_type t ON t.id = r.sensor_type_id '
+      + 'ORDER BY r.measured_at DESC, r.id DESC LIMIT ' + rowLimit;
+    const [rows] = await this.pool.query(sql);
     return rows.map(mapReading);
   }
 
@@ -173,14 +201,17 @@ class Repository {
       parameters.push(filters.type);
     }
     addTimeFilters(filters, 'r.measured_at', conditions, parameters);
-    if (filters.q) {
+    const searchText = filters.q;
+    if (searchText) {
       if (filters.by === 'time') {
-        addTimeSearch(filters.q, 'r.measured_at', conditions, parameters);
+        addTimeSearch(searchText, 'r.measured_at', conditions, parameters);
       } else {
+        // Áp dụng loại cảm biến đang tìm khi người dùng đã nhập giá trị.
         conditions.push('t.name = ?');
         parameters.push(filters.by);
-        const query = filters.q.replace(',', '.');
-        if (!/^-?\d*\.?\d*$/.test(query)) {
+        const normalizedValue = searchText.replace(',', '.');
+        const isNumericSearch = /^-?\d*\.?\d*$/.test(normalizedValue);
+        if (!isNumericSearch) {
           conditions.push('1 = 0');
         } else {
           let decimals = 0;
@@ -188,7 +219,8 @@ class Repository {
             decimals = 1;
           }
           conditions.push('CAST(CAST(r.value AS DECIMAL(10,' + decimals + ')) AS CHAR) LIKE ?');
-          parameters.push('%' + query + '%');
+          const pattern = '%' + normalizedValue + '%';
+          parameters.push(pattern);
         }
       }
     }
@@ -215,19 +247,30 @@ class Repository {
 
   async createCommand(device, action, user) {
     const date = new Date();
-    const [result] = await this.pool.execute(
-      "INSERT INTO device_log (device_id, user_id, action, result, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)",
-      [DEVICE_IDS[device], user.id, action, date, date]
-    );
-    return { id: result.insertId, device, action, result: 'pending', user: user.username, sentAt: date.getTime(), respondedAt: null, reason: null };
+    const deviceId = DEVICE_IDS[device];
+    const sql = "INSERT INTO device_log (device_id, user_id, action, result, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)";
+    const parameters = [deviceId, user.id, action, date, date];
+    const [insertResult] = await this.pool.execute(sql, parameters);
+    return {
+      id: insertResult.insertId,
+      device,
+      action,
+      result: 'pending',
+      user: user.username,
+      sentAt: date.getTime(),
+      respondedAt: null,
+      reason: null
+    };
   }
 
   async finishCommand(command, result, reason) {
     const date = new Date();
+    const succeeded = result === 'success';
     let responseDate = null;
-    if (result === 'success') {
+    if (succeeded) {
       responseDate = date;
     }
+    // Ghi kết quả lệnh và trạng thái thiết bị cùng nhau để lịch sử khớp màn hình.
     await this.transaction(async function saveResult(connection) {
       const [update] = await connection.execute(
         "UPDATE device_log SET result = ?, reason = ?, responded_at = ?, updated_at = ? WHERE id = ? AND result = 'pending'",
@@ -236,11 +279,14 @@ class Repository {
       if (update.affectedRows !== 1) {
         throw new Error('Lệnh đã kết thúc hoặc không tồn tại.');
       }
-      if (result === 'success') {
-        await connection.execute('UPDATE device SET current_status = ?, confirmed_at = ? WHERE id = ?', [command.action, date, DEVICE_IDS[command.device]]);
+      const deviceId = DEVICE_IDS[command.device];
+      if (succeeded) {
+        const sql = 'UPDATE device SET current_status = ?, confirmed_at = ? WHERE id = ?';
+        await connection.execute(sql, [command.action, date, deviceId]);
       } else {
         // Có thể thiết bị đã chạy nhưng phản hồi thất lạc: trạng thái thực chưa xác định.
-        await connection.execute('UPDATE device SET current_status = NULL, confirmed_at = NULL WHERE id = ?', [DEVICE_IDS[command.device]]);
+        const sql = 'UPDATE device SET current_status = NULL, confirmed_at = NULL WHERE id = ?';
+        await connection.execute(sql, [deviceId]);
       }
     });
     let respondedAt = null;
@@ -275,7 +321,8 @@ class Repository {
     return this.transaction(async function readPage(connection) {
       const [counts] = await connection.execute('SELECT COUNT(*) AS total' + from, parameters);
       const total = Number(counts[0].total);
-      const totalPages = Math.max(1, Math.ceil(total / filters.limit));
+      const pagesWithData = Math.ceil(total / filters.limit);
+      const totalPages = Math.max(1, pagesWithData);
       const page = Math.min(filters.page, totalPages);
       const offset = (page - 1) * filters.limit;
       let order = 'DESC';
@@ -283,9 +330,14 @@ class Repository {
         order = 'ASC';
       }
       // LIMIT/OFFSET chỉ lấy từ số nguyên đã kiểm tra; bộ lọc luôn dùng placeholder.
-      const sql = 'SELECT ' + columns + from + ' ORDER BY ' + timeColumn + ' ' + order + ', ' + idColumn + ' ' + order + ' LIMIT ' + filters.limit + ' OFFSET ' + offset;
+      // Dùng ID làm tiêu chí phụ để hàng trùng thời gian vẫn có thứ tự cố định.
+      const orderBy = ' ORDER BY ' + timeColumn + ' ' + order + ', ' + idColumn + ' ' + order;
+      const pageRange = ' LIMIT ' + filters.limit + ' OFFSET ' + offset;
+      const sql = 'SELECT ' + columns + from + orderBy + pageRange;
       const [rows] = await connection.execute(sql, parameters);
-      return { items: rows.map(mapper), pagination: { total, page, limit: filters.limit, total_pages: totalPages } };
+      const items = rows.map(mapper);
+      const pagination = { total, page, limit: filters.limit, total_pages: totalPages };
+      return { items, pagination };
     });
   }
 }

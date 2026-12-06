@@ -1,19 +1,32 @@
-# Smart Garden API và Postman
+# Bắt đầu ở đây
 
-1. Import `SmartGarden.postman_collection.json` và `SmartGarden.local.postman_environment.json`.
-2. Chọn environment **Smart Garden — Local**. Điền username/password của tài khoản đã đăng ký.
-3. Chạy nhóm **01 Kiểm tra và đăng nhập**. Login tự lưu token.
-4. Chạy nhóm **02 Đọc dữ liệu** hoặc chọn từng request.
-5. Muốn gửi lệnh thật: đặt allowDeviceControl=true. Muốn sửa tài khoản: allowAccountChanges=true. API nội bộ: allowInternalWrites=true và điền internalKey.
-6. Không chạy toàn bộ collection như một kịch bản mặc định. Đổi mật khẩu và đăng xuất chạy cuối; sau đó đăng nhập lại.
-7. Đặt request timeout từ 30 giây khi điều khiển hai thiết bị. Nếu MQTT hoặc thiết bị offline, request điều khiển trả 503; không có ACK trả 504.
+1. Import collection này và SmartGarden.local.postman_environment.json.
+2. Chọn environment **Smart Garden — Local**. Điền **username/password của web**, không dùng tài khoản MySQL hay MQTT.
+3. Mở **01.01 GET — Kiểm tra dịch vụ**, bấm **Send**. Cần HTTP 200.
+4. Mở **01.02 POST — Đăng nhập**, bấm **Send**. Cần HTTP 200; script tự lưu data.token vào biến token.
+5. Mở nhóm **02 Đọc dữ liệu**, chọn request muốn xem và Send.
 
-Base URL: http://localhost:8080/api/v1. Chi tiết request, tham số, mã lỗi và WebSocket nằm trong TaiLieu_API_Postman_SmartGarden.docx. Ví dụ JSON là minh họa cấu trúc; không chứa bí mật thật.
+Mỗi request có mô tả: **Mục đích → Các bước trên Postman → Tham số/Body → Cách đọc response → Lỗi thường gặp**. Mở phần mô tả của request để đọc.
 
-WebSocket: tạo request riêng đến ws://localhost:8080/ws, gửi {"type":"auth","token":"<JWT>"} trong 5 giây. HTTP collection không chứa WebSocket/MQTT request.
+## Hiểu các tab
+- **Params**: bộ lọc trên URL, mỗi hàng là một Key/Value.
+- **Authorization**: token hoặc cách xác thực; đã được cấu hình sẵn.
+- **Headers**: thông tin đi kèm request; Content-Type là application/json khi có Body JSON.
+- **Body**: dữ liệu gửi đi. Chọn raw/JSON khi có nội dung; GET để none.
+- **Response Body**: dữ liệu Backend thực sự trả sau Send. Đọc HTTP status, success, data/error.
+- **Examples**: mẫu lưu sẵn để hiểu cấu trúc; không phải kết quả đo thật.
+- **Scripts / Post-response**: kiểm tra tự động và lưu token. Test Results báo các kiểm tra này.
 
-## Kiểm tra bản phát hành
+## Các nhóm còn lại
+- Nhóm 03: đặt allowDeviceControl=true khi muốn gửi lệnh thật. LED 1 D7 mô phỏng bơm; LED 2 D5 mô phỏng đèn.
+- Nhóm 04: đặt allowAccountChanges=true trước thao tác sửa tài khoản. Đổi mật khẩu và đăng xuất chạy cuối.
+- Nhóm 05: API nội bộ, cần internalKey và allowInternalWrites=true; không cần để đọc cảm biến thật.
+- Nhóm 06: cố ý thử lỗi; HTTP 401/400/501 là kết quả dự kiến của từng request.
 
-21 request và 60 kiểm tra assertion đã chạy thành công bằng harness HTTP thực thi script collection, trên SQLite và MQTT broker cô lập. Không gửi lệnh thử tới phần cứng đang sử dụng. Bộ test backend đạt 18/18. Đây không phải bản ghi thao tác trong giao diện Postman.
+Giữ các biến allow=false khi không dùng. Khi một request báo skipped, kiểm tra biến tương ứng; đó chưa phải response từ Backend. Chọn từng request, không chạy toàn bộ collection như một kịch bản mặc định.
 
-Tham khảo [Postman pm.execution.skipRequest](https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-execution/) cho script bỏ qua request khi biến allow chưa bật.
+
+Base URL: `http://localhost:8080/api/v1`. Hướng dẫn từng API nằm trong Description của request và mục 3.3 của báo cáo.
+
+## Dashboard bốn thiết bị
+Nhóm 03 có thêm Bật/Tắt ĐT1 (D0) và ĐT2 (D6). LDR DO chuyển sang D1, DHT11 DATA chuyển sang D2; cần nạp firmware mới. CO₂ trong DataSensor là dữ liệu mô phỏng; lọc bằng `GET /sensors?type=co2`. Xem hướng dẫn cập nhật tại `docs/DASHBOARD_4_THIET_BI.md`.

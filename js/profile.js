@@ -4,7 +4,7 @@
   const projectLinks = {
     github: 'https://github.com/qzie204/SmartGardenIOT',
     figma: 'https://www.figma.com/design/xgHBhENazbuOp2qEnhhsKh/SmartGarden?node-id=0-1&t=VoRbXyS2PHbkL9PO-1',
-    report: 'https://docs.google.com/document/d/1u2QRkixixLeBqqETdUN2Px1GWnSUmXtmtfT7tQvTPzM/edit?usp=sharing'
+    report: 'https://docs.google.com/document/d/1PgiIvzgVH1MukRaMEG3cbAkR8ifRrRuF/edit?usp=sharing&ouid=115953072456834254753&rtpof=true&sd=true'
   };
   const fields = [
     ['name', 'Họ và tên', 'text'],
@@ -20,32 +20,46 @@
     ...SG.PROFILE,
     avatar: ''
   };
-  const isValidAvatar = value => {
-    return typeof value === 'string' && value.length < 500000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
-  };
+  function isValidAvatar(value) {
+    if (typeof value !== 'string' || value.length >= 500000) {
+      return false;
+    }
+    const imageDataPattern = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+    return imageDataPattern.test(value);
+  }
   SG.loadProfile = function loadProfile() {
     Object.assign(SG.PROFILE, defaults, SG.api.userInfo());
   };
 
   function getInitial() {
-    return (SG.PROFILE.name.trim().split(/\s+/).at(-1) || SG.state.user || 'U').charAt(0).toUpperCase();
+    const nameParts = SG.PROFILE.name.trim().split(/\s+/);
+    const lastNamePart = nameParts.at(-1);
+    const displayName = lastNamePart || SG.state.user || 'U';
+    return displayName.charAt(0).toUpperCase();
   }
 
   function renderAvatar() {
-    return isValidAvatar(SG.PROFILE.avatar) ? `<img src="${SG.PROFILE.avatar}" alt="Ảnh đại diện">` : SG.escapeHtml(getInitial());
+    const avatar = SG.PROFILE.avatar;
+    if (isValidAvatar(avatar)) {
+      return `<img src="${avatar}" alt="Ảnh đại diện">`;
+    }
+    const initial = getInitial();
+    return SG.escapeHtml(initial);
   }
 
   async function saveProfile(next) {
+    // Dùng hồ sơ backend trả về để cập nhật đồng thời trang và tên/ảnh đại diện ở thanh điều hướng.
     const profile = await SG.api.saveProfile(next);
     Object.assign(SG.PROFILE, profile);
     renderProfilePage();
     SG.updateIdentity();
   }
 
-  SG.updateIdentity = () => {
+  SG.updateIdentity = function updateIdentity() {
     select('#side-name').textContent = SG.PROFILE.name || SG.state.user || 'Tài khoản';
-    select('#side-avatar').innerHTML = renderAvatar();
-    select('#profile-shortcut').innerHTML = renderAvatar();
+    const avatarMarkup = renderAvatar();
+    select('#side-avatar').innerHTML = avatarMarkup;
+    select('#profile-shortcut').innerHTML = avatarMarkup;
   };
 
   function loadImage(url) {
@@ -67,7 +81,7 @@
     if (!image.naturalWidth || !image.naturalHeight) {
       throw new Error('Ảnh không hợp lệ.');
     }
-    // Cắt giữa ảnh và thu nhỏ trước khi lưu; không đưa ảnh lên máy chủ.
+    // Cắt giữa ảnh và thu nhỏ trước khi lưu dữ liệu ảnh vào hồ sơ.
     const avatarSize = 384;
     const cropSize = Math.min(image.naturalWidth, image.naturalHeight);
     const cropLeft = (image.naturalWidth - cropSize) / 2;
@@ -88,11 +102,13 @@
     }
     const error = select('#avatar-error');
     error.textContent = '';
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    const supportedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!supportedTypes.includes(file.type)) {
       error.textContent = 'Chọn ảnh JPG, PNG hoặc WebP.';
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    const maxFileBytes = 5 * 1024 * 1024;
+    if (file.size > maxFileBytes) {
       error.textContent = 'Ảnh tối đa 5 MB. Vui lòng chọn ảnh nhỏ hơn.';
       return;
     }
@@ -102,38 +118,49 @@
     const url = URL.createObjectURL(file);
     try {
       const image = await loadImage(url);
-      await saveProfile({ avatar: createAvatarDataUrl(image) });
+      const avatar = createAvatarDataUrl(image);
+      await saveProfile({ avatar });
       SG.toast('Đã cập nhật ảnh đại diện.');
     } catch (err) {
       select('#avatar-error').textContent = err.message;
     } finally {
       URL.revokeObjectURL(url);
+      // saveProfile có thể đã vẽ lại nút tải ảnh, nên phải lấy lại nút hiện tại.
       const current = select('#upload-avatar');
       if (current) {
         current.disabled = false;
-        current.innerHTML = SG.renderIcon('ph-upload-simple') + ' ' + (SG.PROFILE.avatar ? 'Đổi ảnh' : 'Thêm ảnh');
+        const uploadLabel = getAvatarUploadLabel(SG.PROFILE);
+        current.innerHTML = SG.renderIcon('ph-upload-simple') + ' ' + uploadLabel;
       }
     }
   }
 
   function renderProfileField([key, label, type]) {
-    const isUrl = type === 'url';
+    let fieldClass = 'field ';
+    let maxLength = 120;
+    let placeholder = 'Chưa cập nhật';
+    if (type === 'url') {
+      fieldClass = 'field full';
+      maxLength = 500;
+      placeholder = 'https://…';
+    }
     let autocomplete = '';
     if (key === 'name' || key === 'email') {
       autocomplete = `autocomplete="${key}"`;
     }
     return [
-      `<label class="field ${isUrl ? 'full' : ''}">${label}`,
+      `<label class="${fieldClass}">${label}`,
       `<input name="${key}" type="${type}" value="${SG.escapeHtml(SG.PROFILE[key])}"`,
-      ` maxlength="${isUrl ? 500 : 120}" placeholder="${isUrl ? 'https://…' : 'Chưa cập nhật'}"`,
+      ` maxlength="${maxLength}" placeholder="${placeholder}"`,
       ` ${autocomplete}>`,
       '</label>'
     ].join('');
   }
 
   function openProfileEditor() {
-    const formFields = fields.map(renderProfileField).join('');
-    const dialog = SG.dialog('Chỉnh sửa hồ sơ', [
+    const fieldMarkup = fields.map(renderProfileField);
+    const formFields = fieldMarkup.join('');
+    const body = [
       `<form id="profile-form">`,
       `<div class="form-grid">${formFields}</div>`,
       `<p class="err" id="profile-error" role="alert">`,
@@ -143,22 +170,25 @@
       `<button type="submit" class="btn primary">Lưu thay đổi</button>`,
       `</div>`,
       `</form>`
-    ].join(''));
+    ].join('');
+    const dialog = SG.dialog('Chỉnh sửa hồ sơ', body);
 
     dialog.querySelector('form').onsubmit = async function submitProfile(event) {
       event.preventDefault();
       const data = new FormData(event.target);
-      const next = {};
+      // Dùng cùng danh sách trường với phần dựng form để gửi đúng tên trường cho API.
+      const updatedProfile = {};
       for (const [key, label, type] of fields) {
-        const value = String(data.get(key) || '').trim();
+        const enteredValue = data.get(key) || '';
+        const value = String(enteredValue).trim();
         if (type === 'url' && value && !SG.getSafeUrl(value)) {
           select('#profile-error').textContent = label + ' phải bắt đầu bằng http:// hoặc https://.';
           return;
         }
-        next[key] = value;
+        updatedProfile[key] = value;
       }
       try {
-        await saveProfile(next);
+        await saveProfile(updatedProfile);
         dialog.close();
         SG.toast('Đã lưu thay đổi hồ sơ.');
       } catch (error) {
@@ -167,11 +197,20 @@
     };
   }
 
+  function getAvatarUploadLabel(profile) {
+    if (profile.avatar) {
+      return 'Đổi ảnh';
+    }
+    return 'Thêm ảnh';
+  }
+
   function renderProfileCard() {
     const profile = SG.PROFILE;
-    const removeAvatarButton = profile.avatar
-      ? '<button class="text-btn muted" id="remove-avatar">Xóa ảnh</button>'
-      : '';
+    const uploadLabel = getAvatarUploadLabel(profile);
+    let removeAvatarButton = '';
+    if (profile.avatar) {
+      removeAvatarButton = '<button class="text-btn muted" id="remove-avatar">Xóa ảnh</button>';
+    }
     const details = [
       ['Mã sinh viên', profile.studentId],
       ['Lớp', profile.className],
@@ -187,7 +226,7 @@
       `</div>`,
       `<div class="avatar-actions">`,
       '<button class="text-btn" id="upload-avatar">',
-      `${SG.renderIcon('ph-upload-simple')} ${profile.avatar ? 'Đổi ảnh' : 'Thêm ảnh'}</button>`,
+      `${SG.renderIcon('ph-upload-simple')} ${uploadLabel}</button>`,
       removeAvatarButton,
       '</div>',
       `<input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" hidden>`,
@@ -203,7 +242,7 @@
   }
 
   function renderResourceLink(resource) {
-    let safeUrl = SG.getSafeUrl(resource.url);
+    const safeUrl = SG.getSafeUrl(resource.url);
     let tag = 'div';
     let attributes = '';
     let actionIcon = 'ph-minus';
@@ -217,10 +256,10 @@
       attributes = 'href="postman://" aria-label="Mở ứng dụng Postman trên máy"';
       note = '';
     } else if (resource.fileName) {
-      safeUrl = '/assets/documents/' + encodeURIComponent(resource.fileName);
+      const filePath = '/assets/documents/' + encodeURIComponent(resource.fileName);
       tag = 'a';
       actionIcon = 'ph-download-simple';
-      attributes = `href="${safeUrl}" download="${resource.fileName}" aria-label="Tải ${resource.title}"`;
+      attributes = `href="${filePath}" download="${resource.fileName}" aria-label="Tải ${resource.title}"`;
       note = '';
     } else if (safeUrl) {
       tag = 'a';
@@ -240,7 +279,6 @@
   }
 
   function renderResourceLinks() {
-    const profile = SG.PROFILE;
     const resources = [
       { icon: 'ph-github-logo', title: 'GitHub', description: 'Mã nguồn dự án', url: projectLinks.github },
       { icon: 'ph-figma-logo', title: 'Figma', description: 'Thiết kế giao diện', url: projectLinks.figma },
@@ -251,40 +289,15 @@
         url: projectLinks.report
       },
       {
-        icon: 'ph-file-text',
-        title: 'Tài liệu API',
-        description: 'Request, response và mã lỗi · Word · 20 trang',
-        fileName: 'TaiLieu_API_Postman_SmartGarden.docx'
-      },
-      {
         icon: 'ph-package',
         title: 'API Postman',
         description: 'Mở ứng dụng Postman trên máy',
         openPostman: true
-      },
-      {
-        icon: 'ph-file-text',
-        title: 'Postman Collection',
-        description: 'Import 21 request vào Postman · JSON',
-        fileName: 'SmartGarden.postman_collection.json'
-      },
-      {
-        icon: 'ph-file-text',
-        title: 'Postman Environment',
-        description: 'Cấu hình kết nối localhost · JSON',
-        fileName: 'SmartGarden.local.postman_environment.json'
       }
     ];
 
-    // Giữ các liên kết riêng mà người dùng đã lưu trong hồ sơ.
-    if (profile.postman) {
-      resources.push({ icon: 'ph-link', title: 'Postman trực tuyến', description: 'Liên kết trong hồ sơ', url: profile.postman });
-    }
-    if (profile.report) {
-      resources.push({ icon: 'ph-file-pdf', title: 'Báo cáo trực tuyến', description: 'Liên kết trong hồ sơ', url: profile.report });
-    }
-
-    select('#links').innerHTML = resources.map(renderResourceLink).join('');
+    const resourceCards = resources.map(renderResourceLink);
+    select('#links').innerHTML = resourceCards.join('');
   }
 
   async function removeAvatar() {
@@ -319,17 +332,21 @@
   }
 
   function bindProfileEvents() {
-    select('#avatar-camera').onclick = select('#upload-avatar').onclick = () => {
-      return select('#avatar-file').click();
-    };
+    const fileInput = select('#avatar-file');
+    function openAvatarPicker() {
+      fileInput.click();
+    }
+    select('#avatar-camera').onclick = openAvatarPicker;
+    select('#upload-avatar').onclick = openAvatarPicker;
 
-    select('#avatar-file').onchange = event => {
+    fileInput.onchange = function handleAvatarFile(event) {
       const file = event.target.files[0];
       event.target.value = '';
       uploadAvatar(file);
     };
-    if (select('#remove-avatar')) {
-      select('#remove-avatar').onclick = removeAvatar;
+    const removeAvatarButton = select('#remove-avatar');
+    if (removeAvatarButton) {
+      removeAvatarButton.onclick = removeAvatar;
     }
     select('#edit-profile').onclick = openProfileEditor;
     select('#clear-profile').onclick = openClearProfileDialog;

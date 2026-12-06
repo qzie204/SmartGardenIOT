@@ -21,17 +21,44 @@ SG.META = {
     decimals: 0,
     icon: 'ph-sun',
     color: 'var(--lux)'
+  },
+  co2: {
+    label: 'CO₂',
+    unit: 'ppm',
+    decimals: 0,
+    icon: 'ph-cloud',
+    color: '#7861a8',
+    simulated: true
   }
 };
-SG.TYPES = ['temperature', 'humidity', 'light'];
+SG.TYPES = ['temperature', 'humidity', 'light', 'co2'];
+// Các cảm biến thật dùng khi cần vẽ biểu đồ tổng hợp.
+SG.CHART_TYPES = ['temperature', 'humidity', 'light'];
+// Khóa đối tượng là mã trên giao diện, controlKey là khóa lệnh gửi đến API và pin là nhãn chân trên mạch.
 SG.DEV = {
-  light: {
-    name: 'Đèn',
-    icon: 'ph-lightbulb'
-  },
   pump: {
     name: 'Máy bơm nước',
-    icon: 'ph-drop'
+    icon: 'ph-drop',
+    controlKey: 'led1',
+    pin: 'D7'
+  },
+  light: {
+    name: 'Đèn',
+    icon: 'ph-lightbulb',
+    controlKey: 'led2',
+    pin: 'D5'
+  },
+  dt1: {
+    name: 'ĐT1',
+    icon: 'ph-power',
+    controlKey: 'dt1',
+    pin: 'D0'
+  },
+  dt2: {
+    name: 'ĐT2',
+    icon: 'ph-power',
+    controlKey: 'dt2',
+    pin: 'D6'
   }
 };
 SG.RES = {

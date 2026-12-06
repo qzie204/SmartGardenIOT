@@ -1097,3 +1097,255 @@ a.resource-link:hover {
         grid-column: auto
     }
 }
+
+/* Dashboard: bốn biểu đồ ở trên; cảm biến và thiết bị thành hai nhóm bên dưới. */
+#p-home {
+    display: block;
+    flex: none;
+    min-height: 0;
+}
+.dashboard-charts,
+.dashboard-bottom {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+.dashboard-charts {
+    margin-bottom: 20px;
+}
+#p-home .chart {
+    display: flex;
+    flex-direction: column;
+    padding: 18px;
+    min-height: 300px;
+}
+#p-home .chart-head {
+    margin-bottom: 8px;
+}
+#p-home .chart-content {
+    flex: 1;
+    min-width: 0;
+}
+#p-home .chart-box {
+    height: 150px;
+    min-height: 150px;
+}
+#p-home .chart-empty {
+    height: 235px;
+}
+#p-home .chart-stats {
+    padding-top: 8px;
+    margin-top: 8px;
+}
+#p-home .metrics,
+#device-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+}
+.sensor-panel {
+    min-width: 0;
+}
+#p-home .metric {
+    display: block;
+    padding: 16px;
+}
+#p-home .metric-top {
+    justify-content: space-between;
+    gap: 8px;
+}
+#p-home .metric-ic {
+    order: 0;
+    flex-shrink: 0;
+}
+#p-home .metric-main {
+    margin-top: 8px;
+}
+#p-home .metric-v {
+    font-size: 30px;
+}
+.metric[data-t=co2] {
+    --c: #7861a8;
+    --cbg: #f3effa;
+    --cline: #dfd5ee;
+}
+.simulation-note {
+    margin-top: 10px;
+    color: var(--mute);
+    font-size: 12px;
+}
+#p-home .ctrl {
+    padding: 18px;
+    overflow: visible;
+    min-width: 0;
+}
+#device-list .dev {
+    margin: 0;
+    padding: 14px;
+    min-width: 0;
+}
+#device-list .dev-row {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 10px;
+}
+#device-list .switch {
+    grid-column: 2;
+    justify-self: end;
+}
+.device-pin {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--mute);
+}
+.sensor-label[data-sensor=co2] {
+    color: #7861a8;
+}
+@media (max-width: 800px) {
+    .dashboard-charts,
+    .dashboard-bottom {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #p-home .chart {
+        padding: 14px;
+    }
+}
+
+/* Desktop: phân bổ chiều cao còn lại cho hai hàng biểu đồ, không cắt nội dung. */
+@media (min-width: 1001px) {
+    #p-home {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 10px;
+    }
+    #p-home .dashboard-charts {
+        min-height: 0;
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        margin: 0;
+    }
+    #p-home .chart {
+        min-height: 0;
+        padding: 10px 12px;
+    }
+    #p-home .chart-head {
+        margin-bottom: 4px;
+    }
+    #p-home .section-head h2 {
+        font-size: 14px;
+    }
+    #p-home .chart-content {
+        min-height: 0;
+        flex: 1 1 0;
+    }
+    #p-home .chart-summary {
+        display: none;
+    }
+    #p-home .chart-legend {
+        margin-bottom: 4px;
+    }
+    #p-home .chart-box {
+        flex: 1 1 0;
+        height: auto;
+        min-height: 80px;
+    }
+    #p-home .chart-empty {
+        height: 100%;
+        min-height: 80px;
+    }
+    #p-home .chart-stats {
+        margin-top: 4px;
+        padding-top: 4px;
+    }
+    #p-home .chart-stats > div {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: 5px;
+        padding: 0 4px;
+    }
+    #p-home .chart-stats span {
+        font-size: 10px;
+    }
+    #p-home .chart-stats b {
+        font-size: 12px;
+        margin: 0;
+    }
+    #p-home .dashboard-bottom {
+        gap: 12px;
+        align-items: stretch;
+    }
+    #p-home .sensor-panel > .section-head,
+    #p-home .ctrl > .section-head {
+        margin-bottom: 6px;
+    }
+    #p-home .metrics,
+    #device-list {
+        gap: 8px;
+    }
+    #p-home .metric {
+        padding: 8px 12px;
+    }
+    #p-home .metric-ic {
+        width: 24px;
+        height: 24px;
+        font-size: 16px;
+    }
+    #p-home .metric-main {
+        margin-top: 2px;
+    }
+    #p-home .metric-v {
+        font-size: 25px;
+        line-height: 1.15;
+    }
+    #p-home .simulation-note {
+        margin-top: 4px;
+        font-size: 11px;
+    }
+    #p-home .ctrl {
+        padding: 10px 12px;
+    }
+    #device-list .dev {
+        padding: 8px;
+    }
+    #device-list .dev-row {
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        gap: 6px;
+        min-height: 42px;
+    }
+    #device-list .dev-ic {
+        height: 24px;
+        width: 24px;
+        font-size: 16px;
+    }
+    #device-list .switch {
+        grid-column: 3;
+    }
+    #p-home .ctrl-foot {
+        display: flex;
+        flex-wrap: wrap;
+        column-gap: 14px;
+        margin-top: 6px;
+        padding-top: 4px;
+    }
+    #p-home .ctrl-foot .kv {
+        font-size: 10px;
+        padding: 1px 0;
+    }
+    #p-home .ctrl-foot .kv:last-of-type {
+        display: none;
+    }
+    #p-home .ctrl-foot .err {
+        margin: 2px 0 0;
+        font-size: 10px;
+    }
+    #p-home .offline-note {
+        font-size: 11px;
+        padding: 5px 8px;
+        margin-bottom: 6px;
+    }
+}

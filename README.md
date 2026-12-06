@@ -37,7 +37,7 @@ Xem [API](docs/API.md), [bộ Postman](docs/SmartGarden.postman_collection.json)
 - `js/ui.js`, `app.js`, `util.js`: hộp thoại, điều hướng và tiện ích.
 - `assets/`: font, icon và biểu tượng cục bộ.
 
-Home mặc định hiển thị tab **Tất cả** với ba đường nhiệt độ, độ ẩm và ánh sáng. Biểu đồ lấy 15 mốc gần nhất từ MySQL và nhận cập nhật khi ESP8266 gửi dữ liệu (chu kỳ firmware 2 giây). Trục trái dành cho ánh sáng DO 0/1; trục phải dành cho nhiệt độ °C và độ ẩm %. Firmware dùng `digitalRead`, chưa đo lux. Tooltip chỉ hiện đường gần con trỏ; các nét vẽ liền và giao diện hiện tại được giữ nguyên. Thiếu dữ liệu tạo khoảng ngắt, không thay bằng 0. Phím lên/xuống đổi cảm biến; trái/phải và Home/End đổi mốc đo.
+Home hiển thị bốn biểu đồ theo lưới 2×2: **CO₂ (mô phỏng)**, **Nhiệt độ**, **Độ ẩm**, **Ánh sáng**. Bên dưới trái là bốn ô cảm biến, bên dưới phải là bốn công tắc: bơm, đèn, ĐT1 và ĐT2. Desktop thu gọn trong một màn hình; điện thoại xếp dọc và cuộn. Mỗi biểu đồ dùng 15 mốc gần nhất, một đường và thang đo riêng. CO₂ được ghi rõ là dữ liệu mô phỏng trên Dashboard và DataSensor. Ánh sáng là DO 0/1, chưa đo lux. Tooltip đọc từng mốc; thiếu dữ liệu tạo khoảng ngắt, không thay bằng 0. Phím trái/phải và Home/End đổi mốc đo.
 
 ## Cách đọc và viết code
 
@@ -51,3 +51,5 @@ Home mặc định hiển thị tab **Tất cả** với ba đường nhiệt đ
 Luồng trang dữ liệu: nhập bộ lọc → `applyFilters()` → `renderDataPage()` → `GET /sensors` → SQL lọc/phân trang → `renderTableBody()` → `renderReadingRow()`.
 
 Luồng điều khiển: bấm công tắc → `SG.api.send()` → `POST /devices/control` → `GardenService.control()` → lưu pending → MQTT → ACK từ ESP8266 → lưu kết quả và trạng thái → WebSocket/HTTP cập nhật giao diện. Không nhận ACK sau 10 giây thì timeout. Giao thức chuỗi hiện tại không có mã lệnh nên vẫn có giới hạn phân biệt ACK muộn của hai lệnh giống nhau; xem giải thích trong SETUP.
+
+Cập nhật phần cứng và database cho dashboard 4 thiết bị: xem [DASHBOARD_4_THIET_BI.md](docs/DASHBOARD_4_THIET_BI.md).

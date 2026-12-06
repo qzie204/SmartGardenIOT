@@ -78,6 +78,38 @@ test('SQLite rollback cả batch và giữ khóa một backend cho mỗi file', 
   reopened.close();
 });
 
+test('Nâng cấp SQLite cũ giữ lịch sử và hỗ trợ CO2, ĐT1, ĐT2', async function migrateOldDatabase(t) {
+  const filename = await temporaryDatabase(t);
+  const { DatabaseSync } = require('node:sqlite');
+  const old = new DatabaseSync(filename);
+  old.exec(`CREATE TABLE sensor_reading (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL CHECK(type IN ('temperature', 'humidity', 'light')),
+    value REAL NOT NULL, measured_at INTEGER NOT NULL
+  ); INSERT INTO sensor_reading VALUES (10, 'temperature', 26, 1000);`);
+  old.close();
+  const repository = new SqliteRepository(filename);
+  try {
+    await repository.insertReadings({ temperature: 27, humidity: 60, light: 1, co2: 700 }, new Date(2000));
+    const co2 = await repository.listReadings(listFilters({ type: 'co2' }, 'sensors'));
+    assert.equal(co2.items[0].value, 700);
+    assert.equal(co2.items[0].simulated, true);
+    const rows = await repository.latestReadings(15);
+    assert.equal(rows.find(row => row.id === 10).value, 26);
+    assert.equal((await repository.devices()).length, 4);
+    const user = await repository.createUser('migration', 'test-hash', '', '');
+    for (const key of ['dt1', 'dt2']) {
+      const command = await repository.createCommand(key, 'on', user);
+      await repository.finishCommand(command, 'success', null);
+      const history = await repository.listCommands(listFilters({ device: key }, 'actions'));
+      assert.equal(history.items[0].device, key);
+      assert.equal(history.items[0].result, 'success');
+    }
+  } finally {
+    repository.close();
+  }
+});
+
 test('SQLite thật + REST đăng nhập + MQTT thật trên broker thử nghiệm', { timeout: 20000 }, async function sqliteEndToEnd(t) {
   const filename = await temporaryDatabase(t);
   const repository = new SqliteRepository(filename);
@@ -99,7 +131,7 @@ test('SQLite thật + REST đăng nhập + MQTT thật trên broker thử nghi�
     await hardware.publishAsync(config.sensorTopic, JSON.stringify({ temperature: 26.5, humidity: 70, light: 1 }));
     await waitFor(function online() { return garden.status().online; });
     const response = await fetch(base + '/api/v1/sensors/latest', { headers: { Authorization: 'Bearer ' + token } });
-    assert.equal((await response.json()).data.length, 3);
+    assert.equal((await response.json()).data.length, 4);
     hardware.on('message', function acknowledge(topic, payload) {
       if (topic === config.controlTopic) {
         hardware.publish(config.responseTopic, payload.toString() + '_ok');

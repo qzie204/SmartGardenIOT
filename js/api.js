@@ -1,15 +1,20 @@
-/* REST API và WebSocket. Không tạo dữ liệu cảm biến hoặc xác nhận giả. */
+/* REST API và WebSocket. CO2 mô phỏng do backend cung cấp; lệnh phải có xác nhận thật. */
 (function () {
   const listeners = {};
-  let token = SG.storage.get('sg_token') || SG.storage.get('sg_token', 'sessionStorage') || '';
+  let token = SG.storage.get('sg_token');
+  if (!token) {
+    token = SG.storage.get('sg_token', 'sessionStorage') || '';
+  }
   let currentUser = null;
   let socket = null;
   let reconnectTimer = null;
   let sending = false;
+  // Các bộ đếm giúp biết lần tải HTTP đã cũ hay đã có dữ liệu WebSocket mới hơn.
   let liveRevision = 0;
   let refreshNumber = 0;
   let statusRevision = 0;
   const completed = new Set();
+  // Dashboard, trang dữ liệu và lịch sử cùng đọc từ trạng thái này.
   const state = SG.state = {
     ready: false,
     online: false,
@@ -20,7 +25,9 @@
     user: null,
     dev: {
       light: { on: false, known: false, pending: false },
-      pump: { on: false, known: false, pending: false }
+      pump: { on: false, known: false, pending: false },
+      dt1: { on: false, known: false, pending: false },
+      dt2: { on: false, known: false, pending: false }
     }
   };
 
@@ -54,6 +61,7 @@
   }
 
   async function request(path, method = 'GET', body) {
+    // Gắn token vào các yêu cầu sau đăng nhập. Chỉ mã hóa JSON khi có body.
     const headers = {};
     if (token) {
       headers.Authorization = 'Bearer ' + token;
@@ -63,9 +71,10 @@
       headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
     }
+    const url = '/api/v1' + path;
     let response;
     try {
-      response = await fetch('/api/v1' + path, options);
+      response = await fetch(url, options);
     } catch (_) {
       throw new Error('Không kết nối được backend. Hãy chạy npm start và mở http://localhost:8080.');
     }
@@ -76,6 +85,7 @@
       throw new Error('Phản hồi không phải JSON. Hãy mở trang qua backend ở cổng 8080.');
     }
     if (!response.ok) {
+      // Giữ mã HTTP và dữ liệu lỗi để chỗ gọi có thể xử lý riêng từng trường hợp.
       const error = new Error(result.error || 'Yêu cầu chưa thực hiện được.');
       error.status = response.status;
       error.data = result.data;
@@ -101,6 +111,7 @@
       if (!item) {
         continue;
       }
+      // null biểu thị backend chưa xác nhận được trạng thái hiện tại của thiết bị.
       item.on = device.current_status === 'on';
       item.known = device.current_status !== null;
       item.pending = device.pending;
@@ -109,13 +120,22 @@
   }
 
   function updateReadings(readings) {
-    const unique = new Map();
-    for (const reading of [...readings, ...state.readings]) {
-      unique.set(reading.id, reading);
+    // HTTP và WebSocket có thể trả cùng bản ghi. Map chỉ giữ một mục cho mỗi ID.
+    const readingsById = new Map();
+    const combinedReadings = [...readings, ...state.readings];
+    for (const reading of combinedReadings) {
+      readingsById.set(reading.id, reading);
     }
-    state.readings = Array.from(unique.values()).sort(function newestFirst(left, right) {
-      return right.ts - left.ts || right.id - left.id;
-    }).slice(0, 45);
+    const uniqueReadings = Array.from(readingsById.values());
+    uniqueReadings.sort(function newestFirst(left, right) {
+      const timeDifference = right.ts - left.ts;
+      if (timeDifference) {
+        return timeDifference;
+      }
+      return right.id - left.id;
+    });
+    const maximumReadings = SG.CHART_POINT_LIMIT * SG.TYPES.length;
+    state.readings = uniqueReadings.slice(0, maximumReadings);
     state.ready = true;
     SG.emit('data');
   }
@@ -135,6 +155,7 @@
     state.commands = state.commands.slice(0, 100);
     const device = state.dev[command.device];
     device.pending = command.result === 'pending';
+    // Kết quả success nghĩa là backend đã nhận xác nhận khớp với lệnh đang chờ.
     if (command.result === 'success') {
       device.on = command.action === 'on';
       device.known = true;
@@ -142,10 +163,13 @@
       device.known = false;
     }
     SG.emit('cmd');
+    // Kết quả có thể về qua HTTP lẫn WebSocket. Mỗi ID chỉ hiện thông báo một lần.
     if (notify && command.result !== 'pending' && !completed.has(command.id)) {
       completed.add(command.id);
       if (completed.size > 500) {
-        completed.delete(completed.values().next().value);
+        const completedIds = completed.values();
+        const oldestCompletedId = completedIds.next().value;
+        completed.delete(oldestCompletedId);
       }
       SG.emit('complete', command);
     }
@@ -156,8 +180,14 @@
     const currentRefresh = refreshNumber;
     const revisionAtStart = liveRevision;
     const statusAtStart = statusRevision;
+    // Tải song song dữ liệu ban đầu cho biểu đồ, công tắc và lịch sử gần nhất.
+    const readingsRequest = request('/sensors/latest?limit=15');
+    const devicesRequest = request('/devices');
+    const commandsRequest = request('/actions?limit=20');
     const [readings, devices, commands] = await Promise.all([
-      request('/sensors/latest?limit=15'), request('/devices'), request('/actions?limit=20')
+      readingsRequest,
+      devicesRequest,
+      commandsRequest
     ]);
     if (currentRefresh !== refreshNumber) {
       return;
@@ -168,6 +198,7 @@
       return;
     }
     if (statusAtStart !== statusRevision) {
+      // Vẫn lấy danh sách thiết bị qua HTTP nhưng giữ trạng thái kết nối mới hơn.
       devices.status = {
         online: state.online,
         busy: state.busy,
@@ -188,32 +219,39 @@
     if (location.protocol === 'https:') {
       protocol = 'wss:';
     }
-    const connection = new WebSocket(protocol + '//' + location.host + '/ws');
+    const socketUrl = protocol + '//' + location.host + '/ws';
+    const connection = new WebSocket(socketUrl);
     socket = connection;
     connection.onopen = function authenticateSocket() {
-      connection.send(JSON.stringify({ type: 'auth', token }));
+      const authMessage = { type: 'auth', token };
+      const authJson = JSON.stringify(authMessage);
+      connection.send(authJson);
     };
     connection.onmessage = function receiveEvent(event) {
-      const message = JSON.parse(event.data);
-      if (message.type === 'command' || message.type === 'devices') {
+      // WebSocket gửi chuỗi JSON. Sau khi parse, type chọn luồng xử lý và data là nội dung.
+      const messageJson = event.data;
+      const message = JSON.parse(messageJson);
+      const messageType = message.type;
+      const messageData = message.data;
+      if (messageType === 'command' || messageType === 'devices') {
         liveRevision += 1;
       }
-      if (message.type === 'status') {
+      if (messageType === 'status') {
         statusRevision += 1;
       }
-      if (message.type === 'ready') {
-        updateStatus(message.data);
+      if (messageType === 'ready') {
+        updateStatus(messageData);
         refresh().catch(function refreshFailed(error) {
           SG.toast(error.message, 'error');
         });
-      } else if (message.type === 'sensors') {
-        updateReadings(message.data);
-      } else if (message.type === 'command') {
-        updateCommand(message.data);
-      } else if (message.type === 'devices') {
-        updateDevices(message.data);
-      } else if (message.type === 'status') {
-        updateStatus(message.data);
+      } else if (messageType === 'sensors') {
+        updateReadings(messageData);
+      } else if (messageType === 'command') {
+        updateCommand(messageData);
+      } else if (messageType === 'devices') {
+        updateDevices(messageData);
+      } else if (messageType === 'status') {
+        updateStatus(messageData);
       }
     };
     connection.onclose = function reconnect(event) {
@@ -263,39 +301,42 @@
   }
 
   async function send(device) {
-    if (!state.online || state.busy || sending || !state.dev[device]) {
+    const deviceState = state.dev[device];
+    if (!state.online || state.busy || sending || !deviceState) {
       return;
     }
     sending = true;
     state.busy = true;
-    state.dev[device].pending = true;
+    deviceState.pending = true;
     SG.emit('status');
-    let key = 'led1';
-    if (device === 'light') {
-      key = 'led2';
-    }
+    // Mã nút trên web có thể khác khóa lệnh của API, ví dụ pump dùng led1.
+    const controlKey = SG.DEV[device].controlKey;
     let action = 'on';
-    if (state.dev[device].on && state.dev[device].known) {
+    if (deviceState.on && deviceState.known) {
       action = 'off';
     }
+    const controlBody = { [controlKey]: action };
     try {
-      const commands = await request('/devices/control', 'POST', { [key]: action });
-      commands.forEach(function receiveResult(command) {
+      const commands = await request('/devices/control', 'POST', controlBody);
+      for (const command of commands) {
         updateCommand(command);
-      });
+      }
     } catch (error) {
       if (Array.isArray(error.data)) {
-        error.data.forEach(function receiveFailure(command) {
+        // Lỗi điều khiển có thể kèm bản ghi failed hoặc timeout để cập nhật lịch sử.
+        for (const command of error.data) {
           updateCommand(command);
-        });
+        }
       } else {
         SG.toast(error.message, 'error');
       }
     } finally {
+      // Dù thành công hay lỗi, bỏ trạng thái chờ cục bộ và đọc lại trạng thái từ backend.
       sending = false;
-      state.dev[device].pending = false;
+      deviceState.pending = false;
       try {
-        updateDevices(await request('/devices'));
+        const deviceSnapshot = await request('/devices');
+        updateDevices(deviceSnapshot);
       } catch (_) {
         state.online = false;
         SG.emit('status');

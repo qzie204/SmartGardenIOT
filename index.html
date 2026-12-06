@@ -112,9 +112,13 @@
         <main id="main-content" class="main" tabindex="-1">
           <h1 id="page-title" class="sr" tabindex="-1">Tổng quan</h1>
           <section id="p-home" aria-label="Tổng quan">
-            <div class="metrics" id="metrics"></div>
-            <div class="dash">
-              <section class="card chart" id="chart" aria-label="Biểu đồ cảm biến"></section>
+            <div class="dashboard-charts" id="chart" aria-label="Biểu đồ cảm biến"></div>
+            <div class="dashboard-bottom">
+              <section class="sensor-panel" aria-label="Chỉ số cảm biến">
+                <div class="section-head"><h2>Cảm biến</h2></div>
+                <div class="metrics" id="metrics"></div>
+                <p class="simulation-note">CO₂ là dữ liệu mô phỏng, không phải số đo thực tế.</p>
+              </section>
               <section class="card ctrl" id="ctrl" aria-label="Điều khiển thiết bị"></section>
             </div>
           </section>
@@ -127,7 +131,7 @@
                 </div>
               </div>
               <form class="filters search-form" id="d-form" novalidate>
-                <label class="field">Tìm theo<select id="d-by"><option value="time">Thời gian</option><option value="temperature">Nhiệt độ</option><option value="humidity">Độ ẩm</option><option value="light">Ánh sáng</option></select></label>
+                <label class="field">Tìm theo<select id="d-by"><option value="time">Thời gian</option><option value="temperature">Nhiệt độ</option><option value="humidity">Độ ẩm</option><option value="light">Ánh sáng</option><option value="co2">CO₂</option></select></label>
                 <label class="field grow">Giá trị<span class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input type="text" id="d-q" inputmode="decimal" autocomplete="off" placeholder="dd/MM/yy HH:mm:ss"></span></label>
                 <button class="btn quiet" type="button" id="d-cl"><i class="ph ph-x" aria-hidden="true"></i> Xóa</button>
               </form>
@@ -154,7 +158,7 @@
               </div>
               <div class="filters history-filters">
                 <label class="field grow">Thời gian<span class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><input type="search" id="h-q" placeholder="dd/MM/yy HH:mm:ss"></span></label>
-                <label class="field">Thiết bị<select id="h-dev"><option value="">Tất cả thiết bị</option><option value="light">Đèn</option><option value="pump">Máy bơm nước</option></select></label>
+                <label class="field">Thiết bị<select id="h-dev"><option value="">Tất cả thiết bị</option><option value="light">Đèn</option><option value="pump">Máy bơm nước</option><option value="dt1">ĐT1</option><option value="dt2">ĐT2</option></select></label>
                 <label class="field">Hành động<select id="h-act"><option value="">Tất cả</option><option value="on">Bật</option><option value="off">Tắt</option></select></label>
                 <label class="field">Kết quả<select id="h-res"><option value="">Tất cả</option><option value="pending">Đang xử lý</option><option value="success">Thành công</option><option value="failed">Thất bại</option><option value="timeout">Hết thời gian chờ</option></select></label>
                 <label class="field">Sắp xếp<select id="h-ord"><option value="new">Mới nhất</option><option value="old">Cũ nhất</option></select></label>

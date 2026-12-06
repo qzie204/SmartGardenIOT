@@ -60,7 +60,10 @@ CREATE TABLE IF NOT EXISTS device_log (
 INSERT IGNORE INTO sensor_type (id, name, unit, description) VALUES
   (1, 'temperature', '°C', 'Nhiệt độ DHT11'),
   (2, 'humidity', '%', 'Độ ẩm không khí DHT11'),
-  (3, 'light', 'DO', 'Tín hiệu số 0/1, không phải lux');
+  (3, 'light', 'DO', 'Tín hiệu số 0/1, không phải lux'),
+  (4, 'co2', 'ppm', 'CO2 mô phỏng bằng phần mềm, không phải số đo cảm biến thật');
 INSERT IGNORE INTO device (id, name, device_key, mqtt_topic) VALUES
   (1, 'Máy bơm nước', 'pump', 'led1'),
-  (2, 'Đèn', 'light', 'led2');
+  (2, 'Đèn', 'light', 'led2'),
+  (3, 'ĐT1', 'dt1', 'dt1'),
+  (4, 'ĐT2', 'dt2', 'dt2');

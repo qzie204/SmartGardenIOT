@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS sensor_reading (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  type TEXT NOT NULL CHECK(type IN ('temperature', 'humidity', 'light')),
+  type TEXT NOT NULL CHECK(type IN ('temperature', 'humidity', 'light', 'co2')),
   value REAL NOT NULL,
   measured_at INTEGER NOT NULL
 );
@@ -41,4 +41,6 @@ CREATE INDEX IF NOT EXISTS idx_log_device_time ON device_log(device_id, created_
 
 INSERT OR IGNORE INTO device (id, name, device_key, mqtt_topic) VALUES
   (1, 'Máy bơm nước', 'pump', 'led1'),
-  (2, 'Đèn', 'light', 'led2');
+  (2, 'Đèn', 'light', 'led2'),
+  (3, 'ĐT1', 'dt1', 'dt1'),
+  (4, 'ĐT2', 'dt2', 'dt2');

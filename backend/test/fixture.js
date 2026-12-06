@@ -17,7 +17,9 @@ class MemoryRepository {
     this.commands = [];
     this.deviceRows = [
       { id: 1, name: 'Máy bơm nước', device_key: 'pump', mqtt_topic: 'led1', current_status: null },
-      { id: 2, name: 'Đèn', device_key: 'light', mqtt_topic: 'led2', current_status: null }
+      { id: 2, name: 'Đèn', device_key: 'light', mqtt_topic: 'led2', current_status: null },
+      { id: 3, name: 'ĐT1', device_key: 'dt1', mqtt_topic: 'dt1', current_status: null },
+      { id: 4, name: 'ĐT2', device_key: 'dt2', mqtt_topic: 'dt2', current_status: null }
     ];
   }
 
@@ -62,7 +64,7 @@ class MemoryRepository {
   async insertReadings(values, date) {
     const batch = [];
     for (const [type, value] of Object.entries(values)) {
-      const row = { id: this.readings.length + 1, type, value, ts: date.getTime(), measured_at: date.toISOString() };
+      const row = { id: this.readings.length + 1, type, simulated: type === 'co2', value, ts: date.getTime(), measured_at: date.toISOString() };
       this.readings.push(row);
       batch.push(row);
     }
@@ -70,7 +72,7 @@ class MemoryRepository {
   }
 
   async latestReadings(limit) {
-    return this.readings.slice().reverse().slice(0, limit * 3);
+    return this.readings.slice().reverse().slice(0, limit * 4);
   }
 
   page(rows, filters) {

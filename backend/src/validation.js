@@ -1,8 +1,11 @@
 'use strict';
 
+const { SENSOR_IDS, DEVICE_IDS, DEVICE_KEYS } = require('./catalog');
+
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
+    // Middleware HTTP dùng mã này để trả lỗi đúng loại cho trình duyệt.
     this.status = status;
   }
 }
@@ -18,10 +21,14 @@ function text(value, name, maximum = 255, required = false) {
   if (value === undefined && !required) {
     return '';
   }
-  if (typeof value !== 'string' || value.length > maximum || (required && !value.trim())) {
+  if (typeof value !== 'string' || value.length > maximum) {
     throw new HttpError(400, name + ' không hợp lệ.');
   }
-  return value.trim();
+  const trimmedValue = value.trim();
+  if (required && trimmedValue === '') {
+    throw new HttpError(400, name + ' không hợp lệ.');
+  }
+  return trimmedValue;
 }
 
 function password(value) {
@@ -35,6 +42,7 @@ function sensorValues(body) {
   requireObject(body);
   let temperature = body.temperature;
   let humidity = body.humidity;
+  // Một số firmware cũ gửi temp và humid. Firmware hiện tại dùng tên đầy đủ.
   if (temperature === undefined) {
     temperature = body.temp;
   }
@@ -47,10 +55,12 @@ function sensorValues(body) {
   if (!Number.isFinite(humidity) || humidity < 0 || humidity > 100) {
     throw new HttpError(400, 'Độ ẩm phải từ 0 đến 100.');
   }
-  if (body.light !== 0 && body.light !== 1) {
+  // Cảm biến ánh sáng dùng chân DO, nên mạch gửi mức số 0 hoặc 1.
+  const light = body.light;
+  if (light !== 0 && light !== 1) {
     throw new HttpError(400, 'Ánh sáng DO của firmware hiện tại chỉ nhận 0 hoặc 1.');
   }
-  return { temperature, humidity, light: body.light };
+  return { temperature, humidity, light };
 }
 
 function positiveInteger(value, fallback, maximum) {
@@ -79,7 +89,9 @@ function dateFilter(value) {
     return null;
   }
   let input = text(value, 'Thời gian', 40, true);
-  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(input)) {
+  // Thêm múi giờ Việt Nam cho chuỗi giờ thiếu offset trước khi tạo Date.
+  const isVietnamLocalTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(input);
+  if (isVietnamLocalTime) {
     input = input.replace(' ', 'T') + '+07:00';
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(input)) {
@@ -105,10 +117,17 @@ function listFilters(query, kind) {
     throw new HttpError(400, 'Thời gian bắt đầu phải trước thời gian kết thúc.');
   }
   if (kind === 'sensors') {
-    result.type = choice(query.type, ['all', 'temperature', 'humidity', 'light'], 'all');
-    result.by = choice(query.by, ['time', 'temperature', 'humidity', 'light'], 'time');
+    const sensorTypes = Object.keys(SENSOR_IDS);
+    const allowedTypes = ['all', ...sensorTypes];
+    const searchFields = ['time', ...sensorTypes];
+    // type lọc danh sách. by chọn trường để tìm theo từ khóa q.
+    result.type = choice(query.type, allowedTypes, 'all');
+    result.by = choice(query.by, searchFields, 'time');
   } else {
-    result.device = choice(query.device, ['all', 'pump', 'light', 'led1', 'led2'], 'all');
+    const deviceNames = Object.keys(DEVICE_IDS);
+    const firmwareDeviceKeys = Object.keys(DEVICE_KEYS);
+    const allowedDevices = ['all', ...deviceNames, ...firmwareDeviceKeys];
+    result.device = choice(query.device, allowedDevices, 'all');
     result.action = choice(query.action, ['on', 'off'], '');
     result.result = choice(query.result, ['pending', 'success', 'failed', 'timeout'], '');
   }

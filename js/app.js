@@ -52,6 +52,7 @@
     select('#page-title').textContent = title;
     document.title = title + ' · Smart Garden';
     closeMenu();
+    // Mỗi mã trang trỏ tới một hàm dựng nội dung. Chỉ gọi hàm của trang vừa chọn.
     const renderPage = {
       home: SG.renderHome,
       data: SG.renderData,
@@ -99,7 +100,10 @@
       closeMenu(true);
     }
     if (event.key === 'Tab') {
-      const targets = [...select('#side').querySelectorAll('button:not(:disabled)')].filter(element => {
+      // Giữ thao tác Tab trong menu đang mở, kể cả khi đi ngược bằng Shift+Tab.
+      const sidebar = select('#side');
+      const enabledButtons = Array.from(sidebar.querySelectorAll('button:not(:disabled)'));
+      const targets = enabledButtons.filter(function isVisible(element) {
         return element.offsetParent !== null;
       });
       const first = targets[0];
@@ -134,11 +138,15 @@
     if (!state.user) {
       return;
     }
-    const successful = command.result === 'success';
-    const message = successful
-      ? `${SG.getActionLabel(command.action)} ${SG.DEV[command.device].name.toLowerCase()} thành công.`
-      : command.reason;
-    SG.toast(message, successful ? 'success' : 'error');
+    // Sự kiện complete chỉ đến sau khi lệnh có kết quả cuối cùng.
+    if (command.result === 'success') {
+      const action = SG.getActionLabel(command.action);
+      const deviceName = SG.DEV[command.device].name.toLowerCase();
+      const message = `${action} ${deviceName} thành công.`;
+      SG.toast(message, 'success');
+    } else {
+      SG.toast(command.reason, 'error');
+    }
   }
 
   async function restoreSession() {

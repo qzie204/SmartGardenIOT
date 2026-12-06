@@ -67,3 +67,32 @@ test('Giá trị ánh sáng null không được lưu thành số 0', async func
   await assert.rejects(garden.ingestSensors({ temperature: 20, humidity: 60, light: null }), { status: 400 });
   assert.equal(repository.readings.length, 0);
 });
+
+test('ĐT1 và ĐT2 chỉ hoàn thành khi nhận đúng ACK, lưu đúng thiết bị', async function addedDevices(t) {
+  const { garden, repository } = setup(t);
+  for (const key of ['dt1', 'dt2']) {
+    for (const action of ['on', 'off']) {
+      const operation = garden.control({ [key]: action }, { id: 1, username: 'student' });
+      await waitFor(function waiting() { return Boolean(garden.pending); });
+      await garden.receiveResponse('led1_' + action + '_ok');
+      assert.equal(garden.pending.command.result, 'pending');
+      await garden.receiveResponse(key + '_' + action + '_ok');
+      const [command] = await operation;
+      assert.equal(command.device, key);
+      assert.equal(command.result, 'success');
+      assert.equal(repository.deviceRows.find(row => row.device_key === key).current_status, action);
+    }
+  }
+  assert.equal(repository.commands.length, 4);
+});
+
+test('CO2 mô phỏng lưu cùng batch; dữ liệu đầu vào không giả mạo giá trị CO2', async function simulatedCo2(t) {
+  const { garden } = setup(t);
+  const measuredAt = new Date();
+  const readings = await garden.ingestSensors({ temperature: 25, humidity: 60, light: 1, co2: -123 }, measuredAt);
+  assert.equal(readings.length, 4);
+  const co2 = readings.find(reading => reading.type === 'co2');
+  assert.equal(co2.simulated, true);
+  assert(co2.value >= 400 && co2.value <= 1000);
+  assert.equal(co2.ts, measuredAt.getTime());
+});

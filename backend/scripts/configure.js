@@ -6,11 +6,20 @@ const { randomBytes } = require('node:crypto');
 
 async function configure() {
   const root = path.resolve(__dirname, '../..');
-  let content = await fs.readFile(path.join(root, '.env.example'), 'utf8');
-  content = content.replace('replace_with_a_random_secret_at_least_32_characters', randomBytes(48).toString('hex'));
-  content = content.replace('replace_with_another_random_secret_at_least_32_characters', randomBytes(48).toString('hex'));
+  const examplePath = path.join(root, '.env.example');
+  const environmentPath = path.join(root, '.env');
+  const exampleContent = await fs.readFile(examplePath, 'utf8');
+  // Tạo hai khóa riêng cho token đăng nhập và các điểm nhận dữ liệu nội bộ.
+  const jwtSecretBytes = randomBytes(48);
+  const internalSecretBytes = randomBytes(48);
+  const jwtSecret = jwtSecretBytes.toString('hex');
+  const internalSecret = internalSecretBytes.toString('hex');
+  const contentWithJwtSecret = exampleContent.replace('replace_with_a_random_secret_at_least_32_characters', jwtSecret);
+  const content = contentWithJwtSecret.replace('replace_with_another_random_secret_at_least_32_characters', internalSecret);
+
   try {
-    await fs.writeFile(path.join(root, '.env'), content, { flag: 'wx' });
+    // Cờ wx chỉ cho tạo file mới, tránh ghi đè cấu hình đang dùng.
+    await fs.writeFile(environmentPath, content, { flag: 'wx' });
     console.log('Đã tạo .env và hai khóa ngẫu nhiên. Điền DB_PASSWORD, MQTT_USERNAME, MQTT_PASSWORD trước khi chạy.');
   } catch (error) {
     if (error.code === 'EEXIST') {

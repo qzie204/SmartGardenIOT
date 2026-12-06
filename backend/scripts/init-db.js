@@ -6,17 +6,23 @@ const mysql = require('mysql2/promise');
 const { databaseConfig } = require('../src/config');
 
 async function initializeDatabase() {
-  const connection = await mysql.createConnection(databaseConfig());
+  const options = databaseConfig();
+  const connection = await mysql.createConnection(options);
+
   try {
-    const schema = await fs.readFile(path.join(__dirname, '../sql/schema.sql'), 'utf8');
+    const schemaPath = path.join(__dirname, '../sql/schema.sql');
+    const schema = await fs.readFile(schemaPath, 'utf8');
+    // Chạy lần lượt các câu SQL tạo bảng và danh mục có trong file schema.
     const statements = schema.split(';');
     for (const statement of statements) {
-      if (statement.trim()) {
-        await connection.query(statement);
+      if (statement.trim() === '') {
+        continue;
       }
+      await connection.query(statement);
     }
     console.log('Đã tạo các bảng và danh mục cảm biến/thiết bị. Không tạo dữ liệu đo giả.');
   } finally {
+    // Đóng kết nối kể cả khi một câu SQL thất bại.
     await connection.end();
   }
 }

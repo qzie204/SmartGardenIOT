@@ -46,18 +46,18 @@ test('REST, JWT, MQTT và WebSocket qua broker riêng trên loopback', { timeout
   socket.send(JSON.stringify({ type: 'auth', token }));
   await waitFor(function authenticated() { return events.some(function ready(event) { return event.type === 'ready'; }); });
 
-  await t.test('MQTT lưu ba chỉ số cùng thời điểm rồi phát WebSocket; bỏ gói sai/retained', async function sensors() {
+  await t.test('MQTT lưu ba chỉ số thật và CO2 mô phỏng cùng thời điểm rồi phát WebSocket; bỏ gói sai/retained', async function sensors() {
     fixture.bridge.emit('message', config.sensorTopic, Buffer.from('{"temperature":27,"humidity":65,"light":1}'), { retain: true });
     assert.equal(repository.readings.length, 0);
     await hardware.publishAsync(config.sensorTopic, JSON.stringify({ temperature: 27.5, humidity: 65, light: 1 }));
-    await waitFor(function saved() { return repository.readings.length === 3; });
+    await waitFor(function saved() { return repository.readings.length === 4; });
     await waitFor(function pushed() { return events.some(function found(event) { return event.type === 'sensors'; }); });
     assert.equal(new Set(repository.readings.map(function time(row) { return row.ts; })).size, 1);
     await hardware.publishAsync(config.sensorTopic, JSON.stringify({ temperature: 27, humidity: 65, light: 999 }));
     await hardware.publishAsync(config.sensorTopic, '{broken-json');
     await waitFor(function online() { return garden.status().online; });
     const latest = await call('/sensors/latest?limit=15');
-    assert.equal(latest.body.data.length, 3);
+    assert.equal(latest.body.data.length, 4);
     assert.equal((await call('/sensors?limit=-1')).status, 400);
     assert.equal((await call('/sensors?sort=drop')).status, 400);
     assert.equal((await call('/sensors', 'POST', { temp: 20, humid: 30, light: 0 })).status, 401);

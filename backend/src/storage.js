@@ -1,6 +1,7 @@
 'use strict';
 
 async function createStorage(config, onConnectionLost) {
+  // Cả hai loại lưu trữ cung cấp cùng nhóm phương thức repository cho dịch vụ khu vườn.
   if (config.storageDriver === 'sqlite') {
     const { SqliteRepository } = require('./sqlite-repository');
     const repository = new SqliteRepository(config.sqliteFile);
@@ -19,8 +20,11 @@ async function createStorage(config, onConnectionLost) {
   let lockConnection;
   try {
     lockConnection = await pool.getConnection();
-    const [rows] = await lockConnection.query("SELECT GET_LOCK('smartgarden_backend', 0) AS acquired");
-    if (rows[0].acquired !== 1) {
+    // Giữ khóa trên kết nối riêng để một database chỉ có một backend gửi lệnh.
+    const getLock = "SELECT GET_LOCK('smartgarden_backend', 0) AS acquired";
+    const [rows] = await lockConnection.query(getLock);
+    const lockAcquired = rows[0].acquired === 1;
+    if (!lockAcquired) {
       throw new Error('Đã có một backend Smart Garden đang chạy trên MySQL này.');
     }
     lockConnection.on('error', onConnectionLost);
@@ -31,8 +35,9 @@ async function createStorage(config, onConnectionLost) {
     await pool.end();
     throw error;
   }
+  const repository = new Repository(pool);
   return {
-    repository: new Repository(pool),
+    repository,
     label: 'MySQL: ' + config.database.database,
     async close() {
       try {

@@ -3,7 +3,7 @@
 const mqtt = require('mqtt');
 
 function connectMqtt(service, config) {
-  const client = mqtt.connect(config.mqttUrl, {
+  const connectionOptions = {
     username: config.mqttUsername,
     password: config.mqttPassword,
     clientId: 'smartgarden-backend-' + process.pid,
@@ -12,8 +12,11 @@ function connectMqtt(service, config) {
     connectTimeout: 10000,
     queueQoSZero: false,
     resubscribe: false
-  });
+  };
+  const client = mqtt.connect(config.mqttUrl, connectionOptions);
   service.transport = client;
+
+  // Hàng đợi phản hồi riêng để xác nhận lệnh không phải chờ lưu số đo.
   let sensorQueue = Promise.resolve();
   let queuedReadings = 0;
   let responseQueue = Promise.resolve();
@@ -23,7 +26,11 @@ function connectMqtt(service, config) {
   }
 
   client.on('connect', function subscribeTopics() {
-    client.subscribe([config.sensorTopic, config.responseTopic], { qos: 0 }, function onSubscribed(error, granted) {
+    // Chỉ báo broker đã sẵn sàng khi đăng ký đủ hai kênh.
+    const topics = [config.sensorTopic, config.responseTopic];
+    const subscriptionOptions = { qos: 0 };
+
+    client.subscribe(topics, subscriptionOptions, function onSubscribed(error, granted) {
       if (error || granted.some(wasSubscriptionRejected)) {
         console.error('MQTT: không đăng ký được topic; kiểm tra tài khoản và ACL.');
         return;
@@ -42,30 +49,51 @@ function connectMqtt(service, config) {
   });
 
   client.on('message', function handleMqttMessage(topic, payload, packet) {
-    // Không coi retained message cũ là phép đo mới hoặc xác nhận lệnh hiện tại.
-    if (packet.retain || payload.length > 4096) {
+    // Bỏ gói broker lưu từ trước để tránh tính nhầm thành gói mới.
+    if (packet.retain) {
       return;
     }
+
+    if (payload.length > 4096) {
+      return;
+    }
+
     if (topic === config.sensorTopic) {
+      // Giới hạn số gói đang chờ hoặc đang được xử lý khi DB ghi chậm.
       if (queuedReadings >= 20) {
         console.error('MQTT: bỏ gói cảm biến do hàng đợi lưu DB đã đầy.');
         return;
       }
+
       queuedReadings += 1;
+      // Ghi giờ nhận trước khi gói phải chờ tới lượt lưu.
       const receivedAt = new Date();
+
       sensorQueue = sensorQueue.then(async function storeSensorPacket() {
         try {
-          await service.ingestSensors(JSON.parse(payload.toString('utf8')), receivedAt);
+          // payload là dãy byte, jsonString là văn bản JSON, body là đối tượng JS.
+          const jsonString = payload.toString('utf8');
+          const body = JSON.parse(jsonString);
+
+          // Kiểm tra và lưu xong gói này rồi mới xử lý gói kế tiếp.
+          await service.ingestSensors(body, receivedAt);
         } catch (error) {
+          // Cả lỗi đọc JSON lẫn lỗi kiểm tra hoặc lưu đều đi vào đây.
           service.reportError(error);
         } finally {
+          // Giải phóng một chỗ trong hàng đợi dù thành công hay gặp lỗi.
           queuedReadings -= 1;
         }
       });
     }
+
     if (topic === config.responseTopic) {
       responseQueue = responseQueue.then(function processResponse() {
-        return service.receiveResponse(payload.toString('utf8').trim());
+        // Phản hồi là chuỗi như dt1_on_ok, được so với lệnh đang chờ.
+        const responseText = payload.toString('utf8');
+        const response = responseText.trim();
+
+        return service.receiveResponse(response);
       }).catch(service.reportError.bind(service));
     }
   });

@@ -3,11 +3,16 @@
 const { WebSocketServer, WebSocket } = require('ws');
 
 function attachWebSocket(server, auth, garden) {
-  const sockets = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
+  const sockets = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: 8192
+  });
 
   sockets.on('connection', function onConnection(socket) {
     let authenticating = false;
     let sessionDeadline = null;
+    // Trình duyệt phải gửi gói auth có token trong 5 giây đầu.
     const deadline = setTimeout(function requireAuthentication() {
       socket.close(4401, 'Authentication required');
     }, 5000);
@@ -24,17 +29,26 @@ function attachWebSocket(server, auth, garden) {
       }
       authenticating = true;
       try {
-        const message = JSON.parse(payload.toString());
+        const messageJson = payload.toString();
+        const message = JSON.parse(messageJson);
         if (message.type !== 'auth' || typeof message.token !== 'string') {
           throw new Error('Authentication required');
         }
         socket.user = await auth.verify(message.token);
         socket.token = message.token;
         clearTimeout(deadline);
+        // Đóng kênh WebSocket khi phiên đăng nhập hết hạn, kể cả lúc kênh đang mở.
+        const remainingSessionMs = socket.user.sessionExpiresAt - Date.now();
+        const expiryDelayMs = Math.max(1, remainingSessionMs);
         sessionDeadline = setTimeout(function expireSession() {
           socket.close(4401, 'Session expired');
-        }, Math.max(1, socket.user.sessionExpiresAt - Date.now()));
-        socket.send(JSON.stringify({ type: 'ready', data: garden.status() }));
+        }, expiryDelayMs);
+
+        const status = garden.status();
+        // Gói ready báo xác thực thành công và gửi kèm trạng thái hiện tại.
+        const readyMessage = { type: 'ready', data: status };
+        const readyJson = JSON.stringify(readyMessage);
+        socket.send(readyJson);
       } catch (_) {
         socket.close(4401, 'Invalid session');
       }
@@ -42,14 +56,17 @@ function attachWebSocket(server, auth, garden) {
   });
 
   function broadcast(type, data) {
-    const message = JSON.stringify({ type, data });
+    const event = { type, data };
+    const messageJson = JSON.stringify(event);
     for (const socket of sockets.clients) {
-      if (socket.user && socket.readyState === WebSocket.OPEN) {
-        if (socket.bufferedAmount > 1024 * 1024) {
-          socket.terminate();
-        } else {
-          socket.send(message);
-        }
+      if (!socket.user || socket.readyState !== WebSocket.OPEN) {
+        continue;
+      }
+      // Ngắt kết nối quá chậm để hàng đợi gửi không chiếm bộ nhớ liên tục.
+      if (socket.bufferedAmount > 1024 * 1024) {
+        socket.terminate();
+      } else {
+        socket.send(messageJson);
       }
     }
   }
@@ -72,6 +89,7 @@ function attachWebSocket(server, auth, garden) {
   }
   garden.on('revoke', revokeUser);
 
+  // Kiểm tra token định kỳ để phát hiện cả phiên bị thu hồi trước lúc hết hạn.
   const heartbeat = setInterval(async function checkSessions() {
     for (const socket of sockets.clients) {
       if (!socket.user) {

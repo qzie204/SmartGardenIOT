@@ -3,21 +3,38 @@
   const select = SG.select;
 
   function togglePassword(button, input, label = 'mật khẩu') {
-    const visible = input.type === 'password';
-    input.type = visible ? 'text' : 'password';
-    button.innerHTML = SG.renderIcon(visible ? 'ph-eye-slash' : 'ph-eye');
-    button.setAttribute('aria-label', (visible ? 'Ẩn ' : 'Hiện ') + label);
-    button.setAttribute('aria-pressed', String(visible));
+    const showPassword = input.type === 'password';
+    let icon = 'ph-eye';
+    let action = 'Hiện ';
+    if (showPassword) {
+      input.type = 'text';
+      icon = 'ph-eye-slash';
+      action = 'Ẩn ';
+    } else {
+      input.type = 'password';
+    }
+    button.innerHTML = SG.renderIcon(icon);
+    button.setAttribute('aria-label', action + label);
+    button.setAttribute('aria-pressed', String(showPassword));
   }
 
-  select('#lt').onclick = () => {
-    return togglePassword(select('#lt'), select('#lp'));
+  select('#lt').onclick = function toggleLoginPassword() {
+    const button = select('#lt');
+    const passwordInput = select('#lp');
+    togglePassword(button, passwordInput);
   };
-  document.querySelectorAll('[data-password]').forEach(button => {
-    button.onclick = () => {
-      return togglePassword(button, document.getElementById(button.dataset.password), button.dataset.password === 'rc' ? 'mật khẩu nhập lại' : 'mật khẩu');
+  const passwordButtons = document.querySelectorAll('[data-password]');
+  for (const button of passwordButtons) {
+    button.onclick = function toggleRegistrationPassword() {
+      const inputId = button.dataset.password;
+      const passwordInput = document.getElementById(inputId);
+      let label = 'mật khẩu';
+      if (inputId === 'rc') {
+        label = 'mật khẩu nhập lại';
+      }
+      togglePassword(button, passwordInput, label);
     };
-  });
+  }
 
   function showAuth(id) {
     ['lf', 'rf', 'ff'].forEach(key => {
@@ -28,11 +45,12 @@
     select('#r-error').textContent = '';
     select('#fr').textContent = '';
     select('#fm').hidden = true;
-    ({
+    const formFirstInputs = {
       lf: select('#lu'),
       rf: select('#rn'),
       ff: select('#fe')
-    })[id].focus();
+    };
+    formFirstInputs[id].focus();
   }
 
   select('#open-register').onclick = () => {
@@ -52,13 +70,14 @@
     select('#r-submit').disabled = true;
     select('#r-submit').innerHTML = SG.renderIcon('ph-spinner spin') + ' Đang tạo tài khoản…';
     try {
-      const result = await SG.api.register({
+      const registration = {
         name: select('#rn').value,
         email: select('#re').value,
         username: select('#ru').value,
         password: select('#rp').value,
         confirm: select('#rc').value
-      });
+      };
+      const result = await SG.api.register(registration);
       select('#rf').reset();
       showAuth('lf');
       select('#lu').value = result.username;
@@ -80,22 +99,29 @@
       return;
     }
     const username = select('#lu').value.trim();
+    // Giữ nguyên khoảng trắng trong mật khẩu vì chúng có thể là ký tự đã đăng ký.
     const password = select('#lp').value;
     if (!username || !password) {
       select('#le').textContent = 'Vui lòng nhập tài khoản và mật khẩu.';
-      (!username ? select('#lu') : select('#lp')).focus();
+      if (!username) {
+        select('#lu').focus();
+      } else {
+        select('#lp').focus();
+      }
       return;
     }
     select('#le').textContent = '';
     select('#lb').disabled = true;
     select('#lb').innerHTML = SG.renderIcon('ph-spinner spin') + ' Đang đăng nhập…';
     try {
-      const result = await SG.api.login(username, password, select('#lr').checked);
+      const rememberSession = select('#lr').checked;
+      const result = await SG.api.login(username, password, rememberSession);
       SG.start(result.username);
     } catch (error) {
       select('#le').textContent = error.message;
       select('#lp').focus();
     } finally {
+      // Mở lại nút dù đăng nhập lỗi để người dùng có thể sửa và gửi lại.
       select('#lb').disabled = false;
       select('#lb').innerHTML = 'Đăng nhập ' + SG.renderIcon('ph-arrow-right');
     }

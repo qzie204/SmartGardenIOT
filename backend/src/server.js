@@ -26,10 +26,13 @@ async function startServer() {
 
   try {
     storage = await createStorage(config, handleConnectionLost);
-    await storage.repository.recoverPending();
-    garden = new GardenService(storage.repository, config);
-    const { app, auth } = createApp(storage.repository, garden, config);
+    const repository = storage.repository;
+    // Kết sổ lệnh còn chờ của lần chạy trước, rồi mới nhận kết nối mới.
+    await repository.recoverPending();
+    garden = new GardenService(repository, config);
+    const { app, auth } = createApp(repository, garden, config);
     server = http.createServer(app);
+    // HTTP và WebSocket dùng chung cổng. MQTT kết nối riêng tới broker.
     closeWebSocket = attachWebSocket(server, auth, garden);
     mqtt = connectMqtt(garden, config);
   } catch (error) {
@@ -49,6 +52,7 @@ async function startServer() {
     if (stopping) {
       return;
     }
+    // Chỉ dừng một lần dù có nhiều tín hiệu hoặc lỗi đến gần nhau.
     stopping = true;
     const forceExit = setTimeout(function forceShutdown() {
       process.exit(1);

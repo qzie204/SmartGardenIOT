@@ -12,14 +12,21 @@
   };
   let toastTimer;
 
-  SG.toast = (message, kind = 'success') => {
+  SG.toast = function showToast(message, kind = 'success') {
+    // Hủy lịch ẩn thông báo cũ để thông báo vừa hiện có đủ thời gian đọc.
     clearTimeout(toastTimer);
     const element = select('#toast');
-    element.innerHTML = SG.renderIcon(kind === 'error' ? 'ph-warning-circle' : 'ph-check-circle') + SG.escapeHtml(message);
+    let icon = 'ph-check-circle';
+    if (kind === 'error') {
+      icon = 'ph-warning-circle';
+    }
+    const iconMarkup = SG.renderIcon(icon);
+    const safeMessage = SG.escapeHtml(message);
+    element.innerHTML = iconMarkup + safeMessage;
     element.dataset.kind = kind;
     element.hidden = false;
-    toastTimer = setTimeout(() => {
-      return element.hidden = true;
+    toastTimer = setTimeout(function hideToast() {
+      element.hidden = true;
     }, 4200);
   };
 
@@ -42,15 +49,19 @@
     return dialog;
   };
 
-  SG.pager = (selector, state, total, redraw) => {
+  SG.pager = function renderPager(selector, state, total, redraw) {
     const element = select(selector);
-    const pageCount = Math.max(1, Math.ceil(total / state.size));
-    state.page = Math.min(Math.max(1, state.page), pageCount);
+    const pagesNeeded = Math.ceil(total / state.size);
+    const pageCount = Math.max(1, pagesNeeded);
+    const requestedPage = Math.max(1, state.page);
+    state.page = Math.min(requestedPage, pageCount);
     // Giữ các nút và select để cập nhật nền không làm mất focus bàn phím.
     if (!element.children.length) {
-      const pageSizeOptions = [10, 20, 50].map(pageSize => {
+      const pageSizes = [10, 20, 50];
+      const optionMarkup = pageSizes.map(function renderPageSize(pageSize) {
         return `<option value="${pageSize}">${pageSize}</option>`;
-      }).join('');
+      });
+      const pageSizeOptions = optionMarkup.join('');
       element.innerHTML = [
         `<span class="pager-count">`,
         `</span>`,
@@ -66,19 +77,25 @@
         `</div>`
       ].join('');
 
-      element.querySelector('select').onchange = event => {
-        state.size = +event.target.value;
+      const pageSizeSelect = element.querySelector('select');
+      pageSizeSelect.onchange = function changePageSize(event) {
+        state.size = Number(event.target.value);
         state.page = 1;
         redraw();
       };
-      element.querySelectorAll('[data-n]').forEach(button => {
-        button.onclick = () => {
-          state.page += +button.dataset.n;
+      const pageButtons = element.querySelectorAll('[data-n]');
+      for (const button of pageButtons) {
+        button.onclick = function changePage() {
+          const direction = Number(button.dataset.n);
+          state.page += direction;
           redraw();
         };
-      });
+      }
     }
-    const start = total ? (state.page - 1) * state.size + 1 : 0;
+    let start = 0;
+    if (total) {
+      start = (state.page - 1) * state.size + 1;
+    }
     const end = Math.min(total, state.page * state.size);
     element.querySelector('.pager-count').textContent = `${start}–${end} trong ${total} bản ghi`;
     element.querySelector('select').value = String(state.size);

@@ -13,13 +13,15 @@ function createApp(repository, garden, config) {
   const auth = new AuthService(repository, config);
   app.disable('x-powered-by');
   app.use(helmet({
-    contentSecurityPolicy: { directives: {
-      'script-src': ["'self'"],
-      'style-src': ["'self'", "'unsafe-inline'"],
-      'img-src': ["'self'", 'data:', 'blob:'],
-      'connect-src': ["'self'"],
-      'upgrade-insecure-requests': null
-    } },
+    contentSecurityPolicy: {
+      directives: {
+        'script-src': ["'self'"],
+        'style-src': ["'self'", "'unsafe-inline'"],
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'connect-src': ["'self'"],
+        'upgrade-insecure-requests': null
+      }
+    },
     strictTransportSecurity: false
   }));
   app.use(express.json({ limit: '600kb' }));
@@ -27,17 +29,38 @@ function createApp(repository, garden, config) {
     response.set('Cache-Control', 'no-store');
     next();
   });
-  const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { success: false, error: 'Quá nhiều yêu cầu đăng nhập/đăng ký. Thử lại sau 15 phút.' } });
-  const controlLimiter = rateLimit({ windowMs: 60000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, message: { success: false, error: 'Gửi lệnh quá nhanh. Vui lòng chờ.' } });
+  const authLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: 'Quá nhiều yêu cầu đăng nhập/đăng ký. Thử lại sau 15 phút.'
+    }
+  });
+  const controlLimiter = rateLimit({
+    windowMs: 60000,
+    limit: 30,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: {
+      success: false,
+      error: 'Gửi lệnh quá nhanh. Vui lòng chờ.'
+    }
+  });
   const api = express.Router();
   app.use('/api/v1', api);
 
   function sendData(response, data, status = 200) {
-    response.status(status).json({ success: true, data });
+    const body = { success: true, data };
+    response.status(status).json(body);
   }
 
+  // Các điểm nhận dữ liệu nội bộ dùng khóa riêng lấy từ X-Internal-Key.
   function requireInternalKey(request, response, next) {
-    const supplied = Buffer.from(request.get('X-Internal-Key') || '');
+    const suppliedKey = request.get('X-Internal-Key') || '';
+    const supplied = Buffer.from(suppliedKey);
     const expected = Buffer.from(config.internalKey);
     if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       throw new HttpError(401, 'Cần khóa API nội bộ.');
@@ -45,26 +68,36 @@ function createApp(repository, garden, config) {
     next();
   }
 
+  // Các điểm dành cho web xác thực token rồi gắn người dùng vào request.
   async function requireLogin(request, response, next) {
     const header = request.get('Authorization') || '';
     if (!header.startsWith('Bearer ')) {
       throw new HttpError(401, 'Vui lòng đăng nhập.');
     }
-    request.user = await auth.verify(header.slice(7));
+    const token = header.slice('Bearer '.length);
+    request.user = await auth.verify(token);
     next();
   }
 
   api.get('/health', async function health(request, response) {
     await repository.health();
-    sendData(response, { database: 'connected', storage: config.storageDriver || 'mysql', mqtt: garden.brokerConnected });
+    const storageDriver = config.storageDriver || 'mysql';
+    const healthStatus = {
+      database: 'connected',
+      storage: storageDriver,
+      mqtt: garden.brokerConnected
+    };
+    sendData(response, healthStatus);
   });
 
   api.post('/auth/register', authLimiter, async function register(request, response) {
-    sendData(response, await auth.register(request.body), 201);
+    const registeredUser = await auth.register(request.body);
+    sendData(response, registeredUser, 201);
   });
 
   api.post('/auth/login', authLimiter, async function login(request, response) {
-    sendData(response, await auth.login(request.body));
+    const session = await auth.login(request.body);
+    sendData(response, session);
   });
 
   api.post('/auth/forgot', authLimiter, function forgotPassword() {
@@ -72,14 +105,17 @@ function createApp(repository, garden, config) {
   });
 
   api.post('/sensors', requireInternalKey, async function ingestSensors(request, response) {
-    sendData(response, await garden.ingestSensors(request.body), 201);
+    const savedReadings = await garden.ingestSensors(request.body);
+    sendData(response, savedReadings, 201);
   });
 
+  // Đưa xác nhận qua HTTP vào cùng luồng xử lý với phản hồi nhận qua MQTT.
   api.patch('/devices/status', requireInternalKey, async function confirmStatus(request, response) {
     const entries = garden.validateControl(request.body);
     let matched = false;
     for (const [key, action] of entries) {
-      const accepted = await garden.receiveResponse(key + '_' + action + '_ok');
+      const acknowledgement = key + '_' + action + '_ok';
+      const accepted = await garden.receiveResponse(acknowledgement);
       if (accepted) {
         matched = true;
       }
@@ -87,9 +123,11 @@ function createApp(repository, garden, config) {
     if (!matched) {
       throw new HttpError(409, 'Không có lệnh đang chờ khớp với phản hồi.');
     }
-    sendData(response, await garden.deviceSnapshot());
+    const snapshot = await garden.deviceSnapshot();
+    sendData(response, snapshot);
   });
 
+  // Thứ tự khai báo quan trọng. Các route dưới dòng này yêu cầu đăng nhập.
   api.use(requireLogin);
 
   api.post('/auth/logout', async function logout(request, response) {
@@ -99,11 +137,13 @@ function createApp(repository, garden, config) {
   });
 
   api.get('/users/me', function userProfile(request, response) {
-    sendData(response, publicUser(request.user));
+    const profile = publicUser(request.user);
+    sendData(response, profile);
   });
 
   api.put('/profile', async function updateProfile(request, response) {
-    sendData(response, await auth.updateProfile(request.user, request.body));
+    const updatedProfile = await auth.updateProfile(request.user, request.body);
+    sendData(response, updatedProfile);
   });
 
   api.patch('/profile/password', async function changePassword(request, response) {
@@ -114,36 +154,52 @@ function createApp(repository, garden, config) {
 
   api.get('/sensors/latest', async function latestSensors(request, response) {
     const limit = positiveInteger(request.query.limit, 15, 100);
-    sendData(response, await repository.latestReadings(limit));
+    const readings = await repository.latestReadings(limit);
+    sendData(response, readings);
   });
 
   api.get('/sensors', async function listSensors(request, response) {
-    sendData(response, await repository.listReadings(listFilters(request.query, 'sensors')));
+    const filters = listFilters(request.query, 'sensors');
+    const readingsPage = await repository.listReadings(filters);
+    sendData(response, readingsPage);
   });
 
   api.get('/devices', async function listDevices(request, response) {
-    sendData(response, await garden.deviceSnapshot());
+    const snapshot = await garden.deviceSnapshot();
+    sendData(response, snapshot);
   });
 
   api.post('/devices/control', controlLimiter, async function controlDevices(request, response) {
+    // garden.control chờ kết quả cuối của các lệnh đã gửi trước khi trả lời trình duyệt.
     const commands = await garden.control(request.body, request.user);
     let status = 200;
-    const last = commands.at(-1);
-    if (last.result === 'timeout') {
+    const lastCommand = commands.at(-1);
+    const commandSucceeded = lastCommand.result === 'success';
+    if (lastCommand.result === 'timeout') {
       status = 504;
-    } else if (last.result !== 'success') {
+    } else if (!commandSucceeded) {
       status = 503;
     }
-    response.status(status).json({ success: status === 200, data: commands, error: last.reason });
+    const body = {
+      success: commandSucceeded,
+      data: commands,
+      error: lastCommand.reason
+    };
+    response.status(status).json(body);
   });
 
   api.get('/actions', async function listActions(request, response) {
-    sendData(response, await repository.listCommands(listFilters(request.query, 'actions')));
+    const filters = listFilters(request.query, 'actions');
+    const commandsPage = await repository.listCommands(filters);
+    sendData(response, commandsPage);
   });
 
   const root = path.resolve(__dirname, '../..');
   for (const directory of ['js', 'css', 'assets']) {
-    app.use('/' + directory, express.static(path.join(root, directory), { dotfiles: 'deny' }));
+    const assetRoute = '/' + directory;
+    const directoryPath = path.join(root, directory);
+    const serveAssets = express.static(directoryPath, { dotfiles: 'deny' });
+    app.use(assetRoute, serveAssets);
   }
   app.get('/', function serveFrontend(request, response) {
     response.sendFile(path.join(root, 'index.html'));
@@ -158,6 +214,7 @@ function createApp(repository, garden, config) {
     let status = error.status || 500;
     let message = error.message;
     if (status >= 500 && !(error instanceof HttpError)) {
+      // Giữ chi tiết lỗi hệ thống trong log backend. Trình duyệt nhận thông báo chung.
       status = 503;
       message = 'Dịch vụ chưa sẵn sàng. Kiểm tra bộ lưu trữ và nhật ký backend.';
       console.error('API:', error.code || error.message);
